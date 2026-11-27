@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Apps">
+<meta name="theme-color" content="#000000">
+<title>demanasrawt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@100;200&family=Orbitron:wght@400&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { height: 100dvh; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas#gl { display: block; width: 100%; height: 100%; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ---------- apps ----------
+const apps = [
+  { name: "Transparent", kind: "IMAGE", href: "/transparent/", build: "1.1",
+    desc: "Paste a photo and the background disappears. Keeps just the subject as a transparent PNG." },
+  { name: "Threshold", kind: "PRINT", href: "/threshold/", build: "1.6",
+    desc: "Turn photos into pure black and white for one-color screen printing. Adjust areas, touch up with the pencil." },
+  // test entries
+  { name: "Halftone", kind: "PRINT", desc: "Coming soon." },
+  { name: "Registration", kind: "PRINT", desc: "Coming soon." },
+  { name: "Ink Mixer", kind: "COLOR", desc: "Coming soon." },
+  { name: "Sketchbook", kind: "DRAW", desc: "Coming soon." },
+];
+let cur = 0, changedAt = 0;
+try { cur = Math.min(apps.length - 1, +sessionStorage.getItem("appSel") || 0); } catch {}
+function select(i) {
+  i = Math.max(0, Math.min(apps.length - 1, i));
+  if (i === cur) return;
+  cur = i; changedAt = performance.now();
+  try { sessionStorage.setItem("appSel", i); } catch {}
+  btnLabelDirty = true;
+}
+
+// ---------- 2D screen drawing (rendered onto textures) ----------
+const EXO = '"Exo 2", sans-serif', ORB = '"Orbitron", sans-serif';
+function spaced(c, text, x, y, em, align = "left") {
+  const sp = parseFloat(c.font) * em;
+  let w = 0; for (const ch of text) w += c.measureText(ch).width + sp; w -= sp;
+  if (align === "right") x -= w;
+  for (const ch of text) { c.fillText(ch, x, y); x += c.measureText(ch).width + sp; }
+  return w;
+}
+function wrap(c, text, maxW) {
+  const out = []; let line = "";
+  for (const word of text.split(" ")) {
+    const t = line ? line + " " + word : word;
+    if (c.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+const scan = document.createElement("canvas"); scan.width = 4; scan.height = 4;
+{ const s = scan.getContext("2d"); s.fillStyle = "rgba(255,255,255,.05)"; s.fillRect(0, 0, 4, 1); }
+
+function screenFrame(c, W, H, t, title, right) {
+  const bg = c.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#0c0d0f"); bg.addColorStop(1, "#030304");
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  // header
+  c.fillStyle = "rgba(255,255,255,.6)"; c.font = `22px ${ORB}`; c.textBaseline = "alphabetic";
+  spaced(c, title, 40, 62, .3);
+  if (right) spaced(c, right, W - 40, 62, .3, "right");
+  c.fillStyle = "rgba(255,255,255,.2)"; c.fillRect(40, 84, W - 80, 2);
+}
+function screenFX(c, W, H, t) {
+  c.fillStyle = c.createPattern(scan, "repeat"); c.fillRect(0, 0, W, H);
+  const y = ((t * .00018) % 1.4 - .2) * H, sw = c.createLinearGradient(0, y - 120, 0, y + 120);
+  sw.addColorStop(0, "rgba(255,255,255,0)"); sw.addColorStop(.5, "rgba(255,255,255,.05)"); sw.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = sw; c.fillRect(0, y - 120, W, 240);
+  // corner brackets + thin border
+  c.strokeStyle = "rgba(255,255,255,.3)"; c.lineWidth = 2; c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = "#fff"; c.lineWidth = 5; c.shadowColor = "#fff"; c.shadowBlur = 10;
+  for (const [x, y, dx, dy] of [[14, 14, 1, 1], [W - 14, 14, -1, 1], [14, H - 14, 1, -1], [W - 14, H - 14, -1, -1]]) {
+    c.beginPath(); c.moveTo(x, y + dy * 34); c.lineTo(x, y); c.lineTo(x + dx * 34, y); c.stroke();
+  }
+  c.shadowBlur = 0;
+  // vignette for the glass
+  const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)");
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+}
+const jitter = t => { const k = (t - changedAt) / 260; return k < 1 ? (Math.random() - .5) * 18 * (1 - k) : 0; };
+
+const LW = 768, LH = 1024, RW = 1024, RH = 768;
+const leftCv = document.createElement("canvas"); leftCv.width = LW; leftCv.height = LH;
+const rightCv = document.createElement("canvas"); rightCv.width = RW; rightCv.height = RH;
+const lc = leftCv.getContext("2d"), rc = rightCv.getContext("2d");
+const LIST_TOP = 150, LIST_BOTTOM = LH - 90;
+const rowH = () => Math.min(130, (LIST_BOTTOM - LIST_TOP) / apps.length);
+
+function drawLeft(t) {
+  const c = lc; screenFrame(c, LW, LH, t, "◢ SYS // APPS", `${apps.length} LOADED`);
+  const rh = rowH();
+  apps.forEach((a, i) => {
+    const y = LIST_TOP + rh * (i + .5), sel = i === cur;
+    c.font = `${sel ? 200 : 100} ${sel ? 38 : 34}px ${EXO}`; c.textBaseline = "middle";
+    c.fillStyle = sel ? "#fff" : a.href ? "rgba(255,255,255,.4)" : "rgba(255,255,255,.22)";
+    if (sel) { c.shadowColor = "rgba(255,255,255,.8)"; c.shadowBlur = 18; }
+    spaced(c, a.name.toUpperCase(), 108, y, .16);
+    if (sel) {
+      c.beginPath(); c.moveTo(56, y - 15); c.lineTo(80, y); c.lineTo(56, y + 15); c.closePath(); c.fill();
+    }
+    c.shadowBlur = 0;
+  });
+  // scroll rail
+  c.fillStyle = "rgba(255,255,255,.15)"; c.fillRect(LW - 44, LIST_TOP, 3, LIST_BOTTOM - LIST_TOP);
+  c.fillStyle = "#fff"; c.fillRect(LW - 46, LIST_TOP + rh * cur, 7, rh);
+  screenFX(c, LW, LH, t);
+}
+function drawRight(t) {
+  const c = rc, a = apps[cur], on = !!a.href, j = jitter(t);
+  screenFrame(c, RW, RH, t, "◢ SYS // APP DATA", `${String(cur + 1).padStart(2, "0")} / ${String(apps.length).padStart(2, "0")}`);
+  c.save(); c.translate(j, 0);
+  c.textBaseline = "alphabetic";
+  c.font = `100 84px ${EXO}`; c.fillStyle = "#fff"; c.shadowColor = "rgba(255,255,255,.6)"; c.shadowBlur = 20;
+  spaced(c, a.name.toUpperCase(), 40, 190, .3); c.shadowBlur = 0;
+  for (let x = 40; x < 620; x += 12) { c.fillStyle = `rgba(255,255,255,${.5 * (1 - (x - 40) / 580)})`; c.fillRect(x, 214, 2, 12); }
+  c.font = `200 31px ${EXO}`; c.fillStyle = "rgba(255,255,255,.8)";
+  wrap(c, a.desc, 600).forEach((l, i) => c.fillText(l, 40, 290 + i * 46));
+  // stats
+  const rows = [["TYPE", a.kind], ["STATUS", on ? "ONLINE" : "OFFLINE"], ["BUILD", a.build || "--"]];
+  c.font = `20px ${ORB}`;
+  rows.forEach(([k, v], i) => {
+    const y = 300 + i * 56;
+    c.fillStyle = "rgba(255,255,255,.45)"; spaced(c, k, 700, y, .25);
+    c.fillStyle = "#fff"; spaced(c, v, 840, y, .25);
+  });
+  c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(700, 446, 280, 6);
+  c.fillStyle = "#fff"; c.shadowColor = "#fff"; c.shadowBlur = 10; c.fillRect(700, 446, on ? 280 : 34, 6); c.shadowBlur = 0;
+  // status line at the bottom
+  c.font = `18px ${ORB}`; c.fillStyle = "rgba(255,255,255,.5)";
+  spaced(c, on ? "▼  PRESS CONSOLE BUTTON TO LAUNCH" : "■  MODULE NOT INSTALLED", 40, RH - 52, .3);
+  c.restore();
+  screenFX(c, RW, RH, t);
+}
+
+// ---------- 3D scene ----------
+const canvas = document.getElementById("gl");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+scene.fog = new THREE.Fog(0x000000, 14, 30);
+const camera = new THREE.PerspectiveCamera(38, 1, .1, 100);
+
+const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: .55, metalness: .05 });
+const white2 = new THREE.MeshStandardMaterial({ color: 0xe4e4e2, roughness: .65, metalness: .05 });
+const black = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: .8 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: .4, metalness: .6 });
+const box = (w, h, d, mat, x, y, z) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+};
+
+// black backing: shows through the gaps as panel lines
+box(60, 40, .1, black, 0, 0, -.25);
+
+// screen layout (world units)
+const SL = { x: -2.35, y: .35, w: 3.0, h: 4.0 }, SR = { x: 2.0, y: .95, w: 4.0, h: 3.0 };
+const BTN = { x: SR.x, y: -1.55 };
+const holes = [SL, SR].map(s => ({ x0: s.x - s.w / 2 - .35, x1: s.x + s.w / 2 + .35, y0: s.y - s.h / 2 - .35, y1: s.y + s.h / 2 + .35 }));
+
+// wall: vertical strips split into panels, separated by thin gaps (the black panel lines)
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const GAP = .045;
+const cols = []; for (let x = -15; x < 15;) { const w = [.9, 1.4, 2.1, 1.1, 1.7][Math.floor(rnd() * 5)]; cols.push([x, x + w]); x += w; }
+for (const [x0, x1] of cols) {
+  let y = -13;
+  while (y < 13) {
+    const h = 1.2 + rnd() * 3.2, y1 = Math.min(13, y + h);
+    // split panels around the screen openings
+    const pieces = [[x0, x1, y, y1]];
+    for (const hl of holes) for (let k = pieces.length - 1; k >= 0; k--) {
+      const [a0, a1, b0, b1] = pieces[k];
+      if (a1 <= hl.x0 || a0 >= hl.x1 || b1 <= hl.y0 || b0 >= hl.y1) continue;
+      pieces.splice(k, 1);
+      if (a0 < hl.x0) pieces.push([a0, hl.x0, b0, b1]);
+      if (a1 > hl.x1) pieces.push([hl.x1, a1, b0, b1]);
+      if (b0 < hl.y0) pieces.push([Math.max(a0, hl.x0), Math.min(a1, hl.x1), b0, hl.y0]);
+      if (b1 > hl.y1) pieces.push([Math.max(a0, hl.x0), Math.min(a1, hl.x1), hl.y1, b1]);
+    }
+    for (const [a0, a1, b0, b1] of pieces) {
+      const w = a1 - a0 - GAP, hh = b1 - b0 - GAP;
+      if (w < .05 || hh < .05) continue;
+      const d = .3 + (rnd() < .25 ? .08 : 0);
+      box(w, hh, d, rnd() < .2 ? white2 : white, (a0 + a1) / 2, (b0 + b1) / 2, d / 2 - .2);
+      // occasional detail: vent slots or bolts
+      if (w > .8 && hh > 1 && rnd() < .3) {
+        for (let k = 0; k < 5; k++) box(w * .5, .045, .02, black, (a0 + a1) / 2, b0 + hh * .2 + k * .12, d - .19);
+      } else if (rnd() < .35) {
+        const bolt = new THREE.CylinderGeometry(.045, .045, .04, 12);
+        for (const [bx, by] of [[a0 + .15, b0 + .15], [a1 - .15, b0 + .15], [a0 + .15, b1 - .15], [a1 - .15, b1 - .15]]) {
+          const m = new THREE.Mesh(bolt, dark); m.rotation.x = Math.PI / 2; m.position.set(bx, by, d - .18); scene.add(m);
+        }
+      }
+    }
+    y = y1;
+  }
+}
+
+// screens: thick white bezel, recessed glass
+const screens = [];
+function makeScreen(s, cv) {
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const B = .32, D = .7, z0 = -.2;
+  box(s.w + B * 2, B, D, white, s.x, s.y + s.h / 2 + B / 2, z0 + D / 2);
+  box(s.w + B * 2, B, D, white, s.x, s.y - s.h / 2 - B / 2, z0 + D / 2);
+  box(B, s.h, D, white, s.x - s.w / 2 - B / 2, s.y, z0 + D / 2);
+  box(B, s.h, D, white, s.x + s.w / 2 + B / 2, s.y, z0 + D / 2);
+  // inner black lip, then the glowing display
+  box(s.w + .06, s.h + .06, .1, black, s.x, s.y, .12);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  glass.position.set(s.x, s.y, .18); scene.add(glass);
+  // light the bezel from the screen
+  const glow = new THREE.PointLight(0xffffff, .35, 4.5); glow.position.set(s.x, s.y, 1.2); scene.add(glow);
+  screens.push({ tex, glass });
+  return glass;
+}
+const leftGlass = makeScreen(SL, leftCv), rightGlass = makeScreen(SR, rightCv);
+
+// console with the launch button
+box(3.2, 1.25, .5, white, BTN.x, BTN.y, .05);
+box(3.0, .06, .02, black, BTN.x, BTN.y + .45, .31);
+const ring = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .18, 48), dark);
+ring.rotation.x = Math.PI / 2; ring.position.set(BTN.x - .55, BTN.y - .08, .38); scene.add(ring);
+const capMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .25, roughness: .3 });
+const cap = new THREE.Mesh(new THREE.CylinderGeometry(.4, .42, .18, 48), capMat);
+cap.rotation.x = Math.PI / 2; cap.position.set(BTN.x - .55, BTN.y - .08, .5); cap.castShadow = true; scene.add(cap);
+// label next to the button
+const labCv = document.createElement("canvas"); labCv.width = 512; labCv.height = 160;
+const labTex = new THREE.CanvasTexture(labCv); labTex.encoding = THREE.sRGBEncoding;
+const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .5), new THREE.MeshBasicMaterial({ map: labTex, transparent: true, toneMapped: false }));
+label.position.set(BTN.x + .85, BTN.y - .08, .31); scene.add(label);
+let btnLabelDirty = true;
+function drawLabel() {
+  const c = labCv.getContext("2d"), on = !!apps[cur].href;
+  c.clearRect(0, 0, 512, 160);
+  c.fillStyle = "#111"; c.font = `44px ${ORB}`; c.textBaseline = "middle";
+  spaced(c, on ? "OPEN" : "LOCKED", 10, 70, .3);
+  c.font = `18px ${ORB}`; c.fillStyle = "#555"; spaced(c, "LAUNCH MODULE", 12, 125, .3);
+  labTex.needsUpdate = true; btnLabelDirty = false;
+}
+
+// lights
+scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, .55));
+const key = new THREE.DirectionalLight(0xffffff, .9);
+key.position.set(-6, 8, 9); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -10, right: 10, top: 8, bottom: -8, near: 1, far: 30 });
+key.shadow.bias = -.0005; scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, .25); fill.position.set(7, -3, 6); scene.add(fill);
+
+// ---------- camera fit + parallax ----------
+let look = { x: 0, y: 0 }, lookT = { x: 0, y: 0 };
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // keep both screens + console in frame (about 10 x 7.5 units)
+  const halfW = 5.3, halfH = 4.1, t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.userData.dist = Math.max(halfH / t, halfW / (t * camera.aspect)) + .6;
+  scene.fog.near = camera.userData.dist + 4; scene.fog.far = camera.userData.dist + 24;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+// ---------- input ----------
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function hit(e, objs) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(objs)[0];
+}
+const rowAt = h => {
+  const y = (1 - h.uv.y) * LH, i = Math.floor((y - LIST_TOP) / rowH());
+  return i >= 0 && i < apps.length ? i : -1;
+};
+let pressT = -1;
+function press() {
+  if (pressT >= 0) return;
+  pressT = performance.now();
+  const a = apps[cur];
+  if (a.href) setTimeout(() => location.href = a.href, 320);
+}
+
+let down = null, swipeY = 0;
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  down = { x: e.clientX, y: e.clientY, moved: false }; swipeY = e.clientY;
+});
+canvas.addEventListener("pointermove", e => {
+  const r = canvas.getBoundingClientRect();
+  lookT.x = (e.clientX - r.left) / r.width * 2 - 1; lookT.y = (e.clientY - r.top) / r.height * 2 - 1;
+  if (e.pointerType === "mouse" && !down) {
+    const h = hit(e, [leftGlass, cap, ring]);
+    canvas.style.cursor = h && (h.object !== leftGlass || rowAt(h) >= 0) ? "pointer" : "default";
+    if (h && h.object === leftGlass) { const i = rowAt(h); if (i >= 0) select(i); }
+    return;
+  }
+  if (!down) return;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down.moved = true;
+  const dy = e.clientY - swipeY;
+  if (e.pointerType !== "mouse" && Math.abs(dy) > 40) { select(cur + (dy < 0 ? 1 : -1)); swipeY = e.clientY; }
+});
+canvas.addEventListener("pointerup", e => {
+  if (down && !down.moved) {
+    const h = hit(e, [leftGlass, cap, ring]);
+    if (h && h.object === leftGlass) { const i = rowAt(h); if (i >= 0) select(i); }
+    else if (h) press();
+  }
+  down = null;
+  if (e.pointerType !== "mouse") lookT.x = lookT.y = 0;
+});
+canvas.addEventListener("pointercancel", () => down = null);
+let acc = 0, lock = 0;
+addEventListener("wheel", e => {
+  e.preventDefault(); acc += e.deltaY;
+  if (Math.abs(acc) > 40 && performance.now() > lock) { select(cur + Math.sign(acc)); acc = 0; lock = performance.now() + 160; }
+}, { passive: false });
+addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); select(cur + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); select(cur - 1); }
+  else if (e.key === "Enter") press();
+});
+addEventListener("pageshow", () => pressT = -1);   // reset button after coming back
+
+// ---------- loop ----------
+let lastDraw = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  look.x += (lookT.x - look.x) * .05; look.y += (lookT.y - look.y) * .05;
+  const d = camera.userData.dist;
+  camera.position.set(look.x * .9, .15 - look.y * .6, d);
+  camera.lookAt(0, .15, 0);
+
+  if (t - lastDraw > 33) {          // screens at ~30fps
+    lastDraw = t;
+    drawLeft(t); drawRight(t);
+    screens.forEach(s => s.tex.needsUpdate = true);
+  }
+  if (btnLabelDirty) drawLabel();
+
+  // button press animation + idle pulse
+  let p = 0;
+  if (pressT >= 0) { const k = (performance.now() - pressT) / 300; p = k < 1 ? Math.sin(k * Math.PI) : 0; if (k >= 1 && !apps[cur].href) pressT = -1; }
+  cap.position.z = .5 - p * .12;
+  capMat.emissiveIntensity = apps[cur].href ? .25 + .2 * (.5 + .5 * Math.sin(t * .003)) + p * .6 : .05;
+  renderer.render(scene, camera);
+}
+document.fonts.load(`100 40px ${EXO}`).then(() => document.fonts.load(`200 40px ${EXO}`))
+  .then(() => document.fonts.load(`20px ${ORB}`)).catch(() => {}).finally(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>

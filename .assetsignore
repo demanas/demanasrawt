@@ -13,3 +13,4 @@ node_modules
 .npmrc
 wrangler.jsonc
 .assetsignore
+.gitignore
