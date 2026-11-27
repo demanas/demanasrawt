@@ -218,32 +218,54 @@ const box = (w, h, d, mat, x, y, z) => {
 };
 box(60, 40, .1, black, 0, 0, -.25);       // shows through the seams
 
-// layout (world units). displays float in front of the hull
-const HL = { x: -2.75, y: .55, w: 3.9, h: 4.94, z: .45 }, HR = { x: 2.35, y: 1.15, w: 5.4, h: 3.66, z: .45 };
-const BTN = { x: HR.x, y: -2.55 };
+// layout (world units)
+const HL = { x: -2.75, y: .55, w: 3.9, h: 4.94, z: .1 }, HR = { x: 2.55, y: 1.15, w: 5.4, h: 3.66, z: .1 };
+const B = .26;                                   // rubber bezel width
+const BTN = { x: HR.x, y: -3.2 };
 
-// hull: three large panels — two upper halves and a lower console band
-const SEAM_X = -.25, SEAM_Y = -1.75, GAP = .06;
-for (const [x0, x1, y0, y1, d] of [[-16, SEAM_X, SEAM_Y, 14, .3], [SEAM_X, 16, SEAM_Y, 14, .3], [-16, 16, -14, SEAM_Y, .42]]) {
-  const w = x1 - x0 - GAP, h = y1 - y0 - GAP;
-  box(w, h, d, hullMat(w, h), (x0 + x1) / 2, (y0 + y1) / 2, d / 2 - .2);
+// hull material aligned to world coordinates, so pieces of one panel join without a visible break
+function hullMatAt(x0, y0, w, h) {
+  const rep = t => { const c = t.clone(); c.repeat.set(w / 4, h / 4); c.offset.set(x0 / 4 + .37, y0 / 4 + .61); c.needsUpdate = true; return c; };
+  return new THREE.MeshPhysicalMaterial({
+    map: rep(hullTex.map), roughnessMap: rep(hullTex.roughnessMap), bumpMap: rep(hullTex.bumpMap), bumpScale: .006,
+    roughness: 1, metalness: .15, clearcoat: .6, clearcoatRoughness: .18,
+  });
 }
-// a few deliberate details: bolts along the seams, one vent, a hazard stripe
-const bolt = new THREE.CylinderGeometry(.05, .05, .04, 14);
-for (const [bx, by] of [[SEAM_X - .2, 3.6], [SEAM_X + .2, 3.6], [SEAM_X - .2, -1.45], [SEAM_X + .2, -1.45], [-5.2, SEAM_Y - .3], [-3.6, SEAM_Y - .3], [5.6, SEAM_Y - .3], [-5.2, SEAM_Y + .3], [5.6, SEAM_Y + .3]]) {
-  const m = new THREE.Mesh(bolt, dark); m.rotation.x = Math.PI / 2; m.position.set(bx, by, by < SEAM_Y ? .24 : .12); scene.add(m);
-}
-for (let k = 0; k < 6; k++) box(1.0, .05, .02, black, -.1, -2.75 - k * .13, .23);
+const panel = (x0, x1, y0, y1, d, mat) => box(x1 - x0, y1 - y0, d, mat || hullMatAt(x0, y0, x1 - x0, y1 - y0), (x0 + x1) / 2, (y0 + y1) / 2, d / 2 - .2);
+
+// hull: one big panel holding both screens, plus a left panel and a bottom panel whose seams meet at its bottom-left
+const SX = -5.2, SY = -2.5, GAP = .06;
 {
-  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 64;
-  const c = cv.getContext("2d"); c.fillStyle = "#141414";
-  for (let k = -1; k < 13; k++) { c.beginPath(); c.moveTo(k * 44, 64); c.lineTo(k * 44 + 22, 64); c.lineTo(k * 44 + 50, 0); c.lineTo(k * 44 + 28, 0); c.closePath(); c.fill(); }
-  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .22), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .5 }));
-  m.position.set(-2.75, -3.45, .225); scene.add(m);
+  // the screen panel: one solid piece with two rectangular openings cut for the screens
+  const rect = (p, x0, x1, y0, y1) => { p.moveTo(x0, y0); p.lineTo(x1, y0); p.lineTo(x1, y1); p.lineTo(x0, y1); p.lineTo(x0, y0); return p; };
+  const shape = rect(new THREE.Shape(), SX + GAP / 2, 16, SY + GAP / 2, 14);
+  for (const s of [HL, HR])
+    shape.holes.push(rect(new THREE.Path(), s.x - s.w / 2 - B, s.x + s.w / 2 + B, s.y + s.h / 2 + B, s.y - s.h / 2 - B));
+  // extruded faces get UVs equal to world x/y, so one texture tile spans 4 units like the other panels
+  const m = hullMatAt(0, 0, 1, 1);
+  for (const k of ["map", "roughnessMap", "bumpMap"]) m[k].repeat.set(.25, .25);
+  const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: .3, bevelEnabled: false }), m);
+  mesh.position.z = -.2; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+  panel(-16, SX - GAP / 2, -14, 14, .3);                 // left panel
+  panel(SX + GAP / 2, 16, -14, SY - GAP / 2, .42);       // bottom panel (stands slightly proud)
+}
+// bolts along the two seams
+const bolt = new THREE.CylinderGeometry(.05, .05, .04, 14);
+for (const [bx, by, bz] of [[SX - .2, 3.2, .12], [SX - .2, .2, .12], [SX - .2, -3.4, .12],
+                            [-3.6, SY - .25, .24], [.2, SY - .25, .24], [5.2, SY - .25, .24], [5.2, SY + .25, .12], [-.3, SY + .25, .12]]) {
+  const m = new THREE.Mesh(bolt, dark); m.rotation.x = Math.PI / 2; m.position.set(bx, by, bz); scene.add(m);
 }
 
-// ---------- displays: projector, beam, and a shader that can split colors when it glitches ----------
+// dark rubber for the screen surrounds
+const rubber = (() => {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+  const c = cv.getContext("2d"); c.fillStyle = "#808080"; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 12000; i++) { const v = Math.random() * 255 | 0; c.fillStyle = `rgba(${v},${v},${v},.35)`; c.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 8);
+  return new THREE.MeshStandardMaterial({ color: 0x141416, roughness: .95, metalness: 0, envMapIntensity: .3, bumpMap: t, bumpScale: .012 });
+})();
+
+// ---------- displays: a shader that can split colors when it glitches ----------
 const holos = [];
 const holoShader = {
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -257,19 +279,20 @@ const holoShader = {
       gl_FragColor = vec4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
     }`,
 };
-// built-in screen: thick hull-colored bezel standing out of the panel, black lip, recessed display
+// built-in screen: rubber surround set into an opening in the panel (sitting just below the surface),
+// with the display recessed a little further inside it
 function makeHolo(s, cv) {
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
-  const B = .3, D = .65, z0 = -.2, zc = z0 + D / 2;
-  box(s.w + B * 2, B, D, hullMat(s.w + B * 2, B), s.x, s.y + s.h / 2 + B / 2, zc);
-  box(s.w + B * 2, B, D, hullMat(s.w + B * 2, B), s.x, s.y - s.h / 2 - B / 2, zc);
-  box(B, s.h, D, hullMat(B, s.h), s.x - s.w / 2 - B / 2, s.y, zc);
-  box(B, s.h, D, hullMat(B, s.h), s.x + s.w / 2 + B / 2, s.y, zc);
-  box(s.w + .08, s.h + .08, .3, black, s.x, s.y, .05);
+  const D = .25, zc = -.2 + D / 2;                // rubber front face at z = .05, panel surface at .1
+  box(s.w + B * 2, B, D, rubber, s.x, s.y + s.h / 2 + B / 2, zc);
+  box(s.w + B * 2, B, D, rubber, s.x, s.y - s.h / 2 - B / 2, zc);
+  box(B, s.h, D, rubber, s.x - s.w / 2 - B / 2, s.y, zc);
+  box(B, s.h, D, rubber, s.x + s.w / 2 + B / 2, s.y, zc);
+  box(s.w + .02, s.h + .02, .2, black, s.x, s.y, -.1);
   const uniforms = { map: { value: tex }, shift: { value: new THREE.Vector2() }, sy: { value: 0 }, sh: { value: 0 }, so: { value: 0 } };
   const mat = new THREE.ShaderMaterial({ ...holoShader, uniforms });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), mat);
-  plane.position.set(s.x, s.y, .21); scene.add(plane);
+  plane.position.set(s.x, s.y, .01); scene.add(plane);
   const glow = new THREE.PointLight(0xffffff, .3, 4.5); glow.position.set(s.x, s.y, 1.1); scene.add(glow);
   const h = { tex, uniforms, plane, next: 0, until: 0 };
   holos.push(h);
@@ -341,12 +364,12 @@ key.shadow.bias = -.0004; scene.add(key);
 const rim = new THREE.SpotLight(0xffffff, .6, 25, .7, .6); rim.position.set(8, -6, 7); scene.add(rim);
 
 // ---------- fixed camera, framed so the displays fill the view ----------
-const CENTER = { x: .05, y: .1 };
+const CENTER = { x: -.15, y: -.35 };
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  const halfW = 5.55, halfH = 4.4, t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const halfW = 6.05, halfH = 4.45, t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const dist = Math.max(halfH / t, halfW / (t * camera.aspect)) + HL.z;
   camera.position.set(CENTER.x, CENTER.y, dist);
   camera.lookAt(CENTER.x, CENTER.y, 0);
