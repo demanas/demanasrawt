@@ -46,10 +46,10 @@
 </main>
 <script>
 const apps = [
-  { name: "Transparency", href: "/transparent/",
-    desc: "Removes the background of an image." },
-  { name: "Threshold", href: "/threshold/",
-    desc: "Converts an image to pure black and white." },
+  { name: "transparency", href: "/transparent/",
+    desc: "removes the background of an image." },
+  { name: "threshold", href: "/threshold/",
+    desc: "converts an image to pure black and white." },
 ];
 const list = document.getElementById("list"), info = document.getElementById("info");
 let cur = 0;
@@ -74,7 +74,7 @@ function select(i) {
   info.innerHTML = "";
   const h = document.createElement("h2"); h.textContent = a.name;
   const p = document.createElement("p"); p.textContent = a.desc;
-  const open = document.createElement("a"); open.href = a.href; open.textContent = "Open";
+  const open = document.createElement("a"); open.href = a.href; open.textContent = "open";
   info.append(h, p, open);
 }
 select(cur);
