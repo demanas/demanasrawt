@@ -17,20 +17,22 @@
 <style>
   body { margin: 0; min-height: 100vh; background: #0b0b0c; color: #e6e6e6;
          font-family: "Exo 2", system-ui, sans-serif; font-weight: 200; }
-  main { min-height: 100vh; box-sizing: border-box; padding: 48px 6vw;
-         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 6vw; align-items: center; }
-  h1 { font-size: 1.1rem; font-weight: 300; color: #888; margin: 0 0 16px; }
+  main { box-sizing: border-box; padding: 56px 6vw;
+         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 6vw; align-items: start; }
+  h1 { font-size: 1.6rem; font-weight: 300; color: #888; margin: 0 0 20px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  a.app { display: block; color: #777; text-decoration: none; font-size: 1.4rem; padding: 12px 0; }
+  a.app { display: block; color: #777; text-decoration: none; font-size: 2.2rem; padding: 14px 0; }
   a.app.sel, a.app:hover { color: #fff; }
-  #info { border: 1px solid #333; border-radius: 12px; padding: 24px; }
-  #info h2 { margin: 0 0 12px; font-size: 1.6rem; font-weight: 300; color: #fff; }
-  #info p { margin: 0 0 20px; line-height: 1.6; color: #aaa; }
-  #info a { color: #e6e6e6; border: 1px solid #555; border-radius: 8px; padding: 10px 18px;
+  #info { position: sticky; top: 56px; margin-top: 62px; border: 1px solid #333; border-radius: 14px; padding: 32px; }
+  #info h2 { margin: 0 0 14px; font-size: 2.2rem; font-weight: 300; color: #fff; }
+  #info p { margin: 0 0 26px; font-size: 1.25rem; line-height: 1.6; color: #aaa; }
+  #info a { color: #e6e6e6; border: 1px solid #555; border-radius: 10px; padding: 12px 24px; font-size: 1.15rem;
             text-decoration: none; display: inline-block; }
   #info a:hover { border-color: #aaa; color: #fff; }
   @media (max-width: 640px) {
-    main { grid-template-columns: 1fr; align-content: center; gap: 24px; padding: 32px 16px; }
+    main { grid-template-columns: 1fr; gap: 24px; padding: 32px 16px; }
+    a.app { font-size: 1.7rem; }
+    #info { position: static; margin-top: 0; padding: 24px; }
   }
 </style>
 </head>
