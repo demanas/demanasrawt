@@ -1,6 +1,6 @@
 {
-  "name": "Apps",
-  "short_name": "Apps",
+  "name": "apps",
+  "short_name": "apps",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
