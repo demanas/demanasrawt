@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "demanasrawt",
+  "compatibility_date": "2026-11-27",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "."
+  },
+  "routes": [
+    { "pattern": "demanasrawt.com", "custom_domain": true },
+    { "pattern": "www.demanasrawt.com", "custom_domain": true }
+  ]
+}

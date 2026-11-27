@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Apps">
+<meta name="theme-color" content="#000000">
+<title>Threshold</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #000; color: #eee; font-family: system-ui, -apple-system, sans-serif;
+         display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  svg.i { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2;
+          stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  button, a.btn { display: inline-flex; align-items: center; justify-content: center;
+                  width: 48px; height: 48px; border: 0; border-radius: 12px; background: #1a1a1a;
+                  color: #eee; padding: 0; cursor: pointer; touch-action: manipulation;
+                  text-decoration: none; flex: none; }
+  button:disabled { opacity: .3; }
+  button.on { background: #eee; color: #000; }
+  #top { display: flex; align-items: center; gap: 8px;
+         padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+  #top .sp { flex: 1; }
+  #top button, #top a.btn { background: transparent; }
+  #top button.on { background: #eee; color: #000; }
+  #stage { flex: 1; display: flex; gap: 2px; background: #222; min-height: 0; touch-action: none; }
+  #stage.col { flex-direction: column; }
+  .pane { flex: 1; position: relative; overflow: hidden; background: #0d0d0d; touch-action: none; }
+  .wrap { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
+  .wrap canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+  #orig, #mk { visibility: hidden; }
+  #ov { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  /* marching ants: red dashes over white; widths/dashes are set per frame to stay constant on screen */
+  #ov .base, #ov .ant { fill: none; }
+  #ov .base { stroke: #fff; }
+  #ov .ant { stroke: #ff1f1f; }
+  #cur.dot { border-color: #ff1f1f; width: 12px !important; height: 12px !important; }
+  #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          color: #666; font-size: .95rem; cursor: pointer; }
+  #cur { position: fixed; border: 1.5px solid #ff3b6b; border-radius: 50%; pointer-events: none;
+         display: none; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #000; }
+  #panel { padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px); background: #000;
+           display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .row { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 640px; }
+  .row.tools { justify-content: center; }
+  #panel.folded .sl { display: none !important; }
+  #panel.folded #fold svg { transform: rotate(180deg); }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 48px;
+                      background: transparent; margin: 0; touch-action: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; background: #333; border-radius: 3px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px;
+                      margin-top: -12px; border-radius: 50%; background: #eee; border: 0; }
+  input[type=range]::-moz-range-track { height: 6px; background: #333; border-radius: 3px; }
+  input[type=range]::-moz-range-thumb { width: 30px; height: 30px; border-radius: 50%; background: #eee; border: 0; }
+  #scope.region { color: #ff1f1f; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="top">
+  <a class="btn" href="/" aria-label="Home"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></a>
+  <button id="open" aria-label="Open image"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></button>
+  <span class="sp"></span>
+  <button id="undo" aria-label="Undo" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+  <button id="split" aria-label="Split view" disabled><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M14.5 8h4v8h-4z" fill="currentColor" stroke="none"/></svg></button>
+  <button id="peek" aria-label="Show original" disabled><svg class="i" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="share" aria-label="Share" class="hidden" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg></button>
+  <button id="save" aria-label="Save" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M5 20h14"/></svg></button>
+</div>
+
+<div id="stage">
+  <div class="pane" id="paneA">
+    <div id="hint">paste · drop · tap</div>
+    <div class="wrap" id="wrapA">
+      <canvas id="orig"></canvas>
+      <canvas id="cv"></canvas>
+      <canvas id="mk"></canvas>
+      <svg id="ov"><g id="regs"></g><polyline id="live" class="base"/><polyline id="live2" class="ant"/><circle id="startDot" class="ant" r="0"/></svg>
+    </div>
+  </div>
+  <div class="pane hidden" id="paneB"><div class="wrap" id="wrapB"></div></div>
+</div>
+<div id="cur"></div>
+
+<div id="panel">
+  <div class="row sl">
+    <button id="scope" aria-label="Whole image"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 010 18z" fill="currentColor"/></svg></button>
+    <input id="thr" type="range" min="0" max="255" value="128" aria-label="Threshold">
+    <button id="delr" aria-label="Delete area" class="hidden"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    <button id="doner" aria-label="Done with area" class="hidden" style="background:#ff1f1f;color:#fff"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+  </div>
+  <div class="row sl" id="sizeRow">
+    <button tabindex="-1" aria-hidden="true" style="background:transparent"><svg class="i" viewBox="0 0 24 24"><circle cx="6" cy="16" r="2" fill="currentColor"/><circle cx="16" cy="12" r="6" fill="currentColor"/></svg></button>
+    <input id="size" type="range" min="2" max="120" value="16" aria-label="Brush size">
+  </div>
+  <div class="row tools">
+    <button data-tool="hand" aria-label="Move"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg></button>
+    <button data-tool="lasso" aria-label="Select area"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="10" rx="9" ry="6.5" stroke-dasharray="3 3"/><path d="M7 15c-2 2-1 5 2 5"/></svg></button>
+    <button data-tool="black" aria-label="Black pencil"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><circle cx="18" cy="18" r="3.5" fill="#000" stroke="#888" stroke-width="1.5"/></svg></button>
+    <button data-tool="white" aria-label="White pencil"><svg class="i" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/><circle cx="18" cy="18" r="3.5" fill="#fff" stroke="#888" stroke-width="1.5"/></svg></button>
+    <button data-tool="erase" aria-label="Erase pencil marks"><svg class="i" viewBox="0 0 24 24"><path d="M15 4l5 5-10 10H6l-3-3z"/><path d="M9 9l6 6M13 20h8"/></svg></button>
+    <button id="fold" aria-label="Hide sliders" style="background:transparent"><svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+</div>
+<input id="file" type="file" accept="image/*" class="hidden">
+
+<script>
+const MAX = 3000, BLACK = 0xFF000000, WHITE = 0xFFFFFFFF;
+const $ = id => document.getElementById(id);
+const stage = $("stage"), paneA = $("paneA"), paneB = $("paneB"), wrapA = $("wrapA"), wrapB = $("wrapB"),
+      cv = $("cv"), orig = $("orig"), mk = $("mk"), ov = $("ov"), peek = $("peek"), splitBtn = $("split"),
+      regsG = $("regs"), live = $("live"), live2 = $("live2"), hint = $("hint"), cur = $("cur"),
+      thrIn = $("thr"), sizeIn = $("size"), scopeBtn = $("scope"), delr = $("delr"), file = $("file");
+const ctx = cv.getContext("2d"), mctx = mk.getContext("2d");
+// pencil marks as shown over the original photo (semi-transparent black / white)
+const MK_BLACK = 0xB3000000, MK_WHITE = 0xB3FFFFFF;
+
+let W = 0, H = 0, gray, rid, paint, imgData, img32, mkData, mk32;
+// split: 0 = off, 1 = split in the natural direction for the screen, 2 = the other direction
+let peekOn = false, split = 0;
+let regions = [], strokes = [], history = [], globalT = 128, sel = null, thrTab = new Uint8Array(256);
+let tool = "black", penSeen = false;
+let view = { s: 1, tx: 0, ty: 0, fit: 1 };
+
+// ---------- loading ----------
+async function load(blob) {
+  if (!blob || !blob.type.startsWith("image/")) return;
+  const bmp = await createImageBitmap(blob);
+  const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+  W = Math.round(bmp.width * k); H = Math.round(bmp.height * k);
+  for (const c of [cv, orig, mk]) { c.width = W; c.height = H; c.style.width = W + "px"; c.style.height = H + "px"; }
+  ov.setAttribute("width", W); ov.setAttribute("height", H); ov.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const octx = orig.getContext("2d");
+  octx.fillStyle = "#fff"; octx.fillRect(0, 0, W, H);
+  octx.drawImage(bmp, 0, 0, W, H);
+  const src = octx.getImageData(0, 0, W, H).data;
+  gray = new Uint8Array(W * H); rid = new Uint8Array(W * H); paint = new Uint8Array(W * H);
+  for (let i = 0, j = 0; i < gray.length; i++, j += 4)
+    gray[i] = (src[j] * 77 + src[j + 1] * 150 + src[j + 2] * 29) >> 8;
+  imgData = ctx.createImageData(W, H); img32 = new Uint32Array(imgData.data.buffer);
+  mkData = mctx.createImageData(W, H); mk32 = new Uint32Array(mkData.data.buffer);
+  mctx.putImageData(mkData, 0, 0);
+  regions = []; strokes = []; history = []; sel = null; globalT = 128; cancelLasso();
+  hint.classList.add("hidden"); wrapA.style.display = wrapB.style.display = "block";
+  document.querySelectorAll("#top button").forEach(b => b.disabled = false);
+  syncUI(); applyMode(); render(); drawRegions();
+}
+
+// ---------- rendering ----------
+function updThr() {
+  thrTab[0] = globalT;
+  regions.forEach((r, i) => thrTab[i + 1] = r.t);
+}
+function pix(i) {
+  const p = paint[i];
+  if (p) return p === 1 ? BLACK : WHITE;
+  return gray[i] < thrTab[rid[i]] ? BLACK : WHITE;
+}
+let rq = 0;
+function render() {
+  rq = 0; updThr();
+  const n = W * H;
+  for (let i = 0; i < n; i++) {
+    const p = paint[i];
+    img32[i] = p ? (p === 1 ? BLACK : WHITE) : (gray[i] < thrTab[rid[i]] ? BLACK : WHITE);
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+const schedule = () => { if (!rq) rq = requestAnimationFrame(render); };
+
+// ---------- pencil ----------
+let dirty = null;
+// clip: optional area; when set, only pixels inside it are painted
+function stamp(cx, cy, r, v, clip) {
+  const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+  const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
+  if (x0 > x1 || y0 > y1) return;
+  const r2 = r * r;
+  for (let y = y0; y <= y1; y++) {
+    const dy = y + .5 - cy, row = y * W;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x + .5 - cx;
+      if (dx * dx + dy * dy <= r2 && (!clip || inArea(clip, x, y))) {
+        const i = row + x; paint[i] = v; img32[i] = pix(i);
+        mk32[i] = v === 1 ? MK_BLACK : v === 2 ? MK_WHITE : 0;
+      }
+    }
+  }
+  if (!dirty) dirty = [x0, y0, x1, y1];
+  else { dirty[0] = Math.min(dirty[0], x0); dirty[1] = Math.min(dirty[1], y0);
+         dirty[2] = Math.max(dirty[2], x1); dirty[3] = Math.max(dirty[3], y1); }
+}
+function strokeAdd(s, x, y) {
+  const p = s.pts, n = p.length;
+  if (!n) stamp(x, y, s.r, s.v, s.clip);
+  else {
+    const lx = p[n - 2], ly = p[n - 1], d = Math.hypot(x - lx, y - ly);
+    const steps = Math.ceil(d / Math.max(.5, s.r * .35));
+    for (let k = 1; k <= steps; k++) stamp(lx + (x - lx) * k / steps, ly + (y - ly) * k / steps, s.r, s.v, s.clip);
+  }
+  p.push(x, y);
+}
+function flush() {
+  if (!dirty) return;
+  const [x0, y0, x1, y1] = dirty; dirty = null;
+  ctx.putImageData(imgData, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  mctx.putImageData(mkData, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+}
+function rebuildPaint() {
+  paint.fill(0); mk32.fill(0); updThr();
+  for (const s of strokes) { const pts = s.pts; s.pts = []; for (let i = 0; i < pts.length; i += 2) strokeAdd(s, pts[i], pts[i + 1]); }
+  dirty = null;
+  mctx.putImageData(mkData, 0, 0);
+}
+
+// ---------- areas ----------
+function makeRegion(pts) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < pts.length; i += 2) {
+    x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]);
+    y0 = Math.min(y0, pts[i + 1]); y1 = Math.max(y1, pts[i + 1]);
+  }
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+  x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 2 || h < 2) return null;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.beginPath(); g.moveTo(pts[0] - x0, pts[1] - y0);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] - x0, pts[i + 1] - y0);
+  g.closePath(); g.fill();
+  const a = g.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h);
+  for (let i = 0; i < mask.length; i++) mask[i] = a[i * 4 + 3] >= 128 ? 1 : 0;
+  return { pts, x0, y0, w, h, mask, t: sel ? sel.t : globalT };
+}
+const inArea = (r, x, y) => {
+  x -= r.x0; y -= r.y0;
+  return x >= 0 && y >= 0 && x < r.w && y < r.h && r.mask[y * r.w + x] === 1;
+};
+function applyRegion(r, id) {
+  for (let y = 0; y < r.h; y++) {
+    const row = (y + r.y0) * W + r.x0, mr = y * r.w;
+    for (let x = 0; x < r.w; x++) if (r.mask[mr + x]) rid[row + x] = id;
+  }
+}
+function rebuildRid() { rid.fill(0); regions.forEach((r, i) => applyRegion(r, i + 1)); }
+function drawRegions() {
+  // only the selected area gets an outline
+  const d = sel ? `M${sel.pts.map(v => v.toFixed(1)).join(" ")}Z` : "";
+  regsG.innerHTML = sel ? `<path class="base" d="${d}"/><path class="ant" d="${d}"/>` : "";
+}
+function select(r) { sel = r; syncUI(); drawRegions(); }
+
+// ---------- UI state ----------
+function syncUI() {
+  thrIn.value = sel ? sel.t : globalT;
+  scopeBtn.classList.toggle("region", !!sel);
+  scopeBtn.innerHTML = sel
+    ? '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="4"/><path d="M12 8a4 4 0 010 8z" fill="currentColor"/></svg>'
+    : '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 010 18z" fill="currentColor"/></svg>';
+  delr.classList.toggle("hidden", !sel);
+  $("doner").classList.toggle("hidden", !sel);
+  document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === tool));
+  $("sizeRow").classList.toggle("hidden", !["black", "white", "erase"].includes(tool));
+  $("undo").disabled = !history.length;
+}
+thrIn.addEventListener("input", () => {
+  if (sel) sel.t = +thrIn.value; else globalT = +thrIn.value;
+  if (W) schedule();
+});
+scopeBtn.onclick = () => select(null);
+// arrow hides/shows the slider rows; remembered on this device
+const panel = $("panel"), foldBtn = $("fold");
+function setFold(on) {
+  panel.classList.toggle("folded", on);
+  foldBtn.setAttribute("aria-label", on ? "Show sliders" : "Hide sliders");
+  try { localStorage.setItem("thrFolded", on ? "1" : ""); } catch {}
+}
+try { setFold(localStorage.getItem("thrFolded") === "1"); } catch {}
+foldBtn.onclick = () => setFold(!panel.classList.contains("folded"));
+$("doner").onclick = () => select(null);
+delr.onclick = () => {
+  if (!sel) return;
+  const idx = regions.indexOf(sel);
+  regions.splice(idx, 1); history.push({ k: "del", r: sel, idx });
+  rebuildRid(); select(null); render();
+};
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => {
+  tool = b.dataset.tool;
+  cancelLasso();
+  syncUI();
+});
+
+function undo() {
+  if (lasso) { undoSeg(); return; }
+  const h = history.pop(); if (!h) return;
+  if (h.k === "stroke") { strokes.pop(); rebuildPaint(); }
+  else if (h.k === "region") { regions.splice(regions.indexOf(h.r), 1); if (sel === h.r) sel = null; rebuildRid(); }
+  else if (h.k === "del") { regions.splice(h.idx, 0, h.r); rebuildRid(); }
+  render(); drawRegions(); syncUI();
+}
+$("undo").onclick = undo;
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+});
+
+// Eye toggles the original photo in the single view. Split view always shows the
+// original (left/top, where you draw) beside the threshold result (right/bottom).
+function applyMode() {
+  paneB.classList.toggle("hidden", !split);
+  if (split) wrapB.appendChild(cv); else wrapA.insertBefore(cv, mk);
+  const showOrig = split || peekOn;
+  orig.style.visibility = mk.style.visibility = showOrig ? "visible" : "hidden";
+  cv.style.visibility = !split && peekOn ? "hidden" : "visible";
+  peek.classList.toggle("on", peekOn && !split);
+  splitBtn.classList.toggle("on", split);
+  peek.disabled = !W || split;
+  const col = (stage.clientWidth < stage.clientHeight) !== (split === 2);
+  stage.classList.toggle("col", col);
+  splitBtn.firstChild.style.transform = split && col ? "rotate(90deg)" : "";
+  if (W) fit();
+}
+peek.onclick = () => { peekOn = !peekOn; applyMode(); };
+splitBtn.onclick = () => { split = (split + 1) % 3; applyMode(); };
+
+// ---------- export ----------
+function pngFile() {
+  const url = cv.toDataURL("image/png"), bin = atob(url.split(",")[1]), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], "threshold.png", { type: "image/png" });
+}
+$("save").onclick = () => {
+  const a = document.createElement("a"), url = URL.createObjectURL(pngFile());
+  a.href = url; a.download = "threshold.png"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+if (navigator.canShare && navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] }))
+  $("share").classList.remove("hidden");
+$("share").onclick = async () => {
+  try { await navigator.share({ files: [pngFile()] }); }
+  catch (e) { if (e.name !== "AbortError") console.error(e); }
+};
+
+// ---------- input: open / paste / drop ----------
+$("open").onclick = () => file.click();
+hint.onclick = () => file.click();
+file.onchange = () => { load(file.files[0]); file.value = ""; };
+document.addEventListener("paste", e => {
+  const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+  if (it) load(it.getAsFile());
+});
+stage.addEventListener("dragover", e => e.preventDefault());
+stage.addEventListener("drop", e => { e.preventDefault(); load(e.dataTransfer.files[0]); });
+document.addEventListener("gesturestart", e => e.preventDefault());
+
+// ---------- view ----------
+function applyView() {
+  wrapA.style.transform = wrapB.style.transform = `translate(${view.tx}px,${view.ty}px) scale(${view.s})`;
+}
+const paneOf = e => e.target.closest?.(".pane") || paneA;
+function fit() {
+  const r = paneA.getBoundingClientRect();
+  view.fit = Math.min(r.width / W, r.height / H) * .95;
+  view.s = view.fit; view.tx = (r.width - W * view.s) / 2; view.ty = (r.height - H * view.s) / 2;
+  applyView();
+}
+function zoomAt(mx, my, s) {
+  s = Math.min(40, Math.max(view.fit * .5, s));
+  const px = (mx - view.tx) / view.s, py = (my - view.ty) / view.s;
+  view.s = s; view.tx = mx - px * s; view.ty = my - py * s; applyView();
+}
+stage.addEventListener("wheel", e => {
+  if (!W) return; e.preventDefault();
+  const r = paneOf(e).getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, view.s * Math.exp(-e.deltaY * .0015));
+}, { passive: false });
+window.addEventListener("resize", () => W && applyMode());
+const toImg = (cx, cy, pane) => {
+  const r = pane.getBoundingClientRect();
+  return [(cx - r.left - view.tx) / view.s, (cy - r.top - view.ty) / view.s];
+};
+
+// ---------- pointer handling ----------
+const ptrs = new Map();
+let act = null;
+const touchIds = () => [...ptrs].filter(([, p]) => p.t === "touch").map(([id]) => id);
+
+function startPinch(pane) {
+  const [a, b] = touchIds().map(id => ptrs.get(id)), r = pane.getBoundingClientRect();
+  act = { type: "pinch", pane, ids: touchIds().slice(0, 2), d0: Math.hypot(a.x - b.x, a.y - b.y),
+          m0: [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top], s0: view.s, tx0: view.tx, ty0: view.ty,
+          // for two-finger tap = undo
+          t0: performance.now(), p0: [{ ...a }, { ...b }], moved: false };
+}
+// In-progress selection. It stays open across pencil lifts (putting the pencil down
+// again joins with a straight line) and closes when you return to the start point.
+let lasso = null;
+const startDot = $("startDot");
+function updLive() {
+  const p = lasso ? lasso.pts.map(v => v.toFixed(1)).join(" ") : "";
+  live.setAttribute("points", p); live2.setAttribute("points", p);
+  startDot.style.display = lasso ? "" : "none";
+  if (lasso) { startDot.setAttribute("cx", lasso.pts[0]); startDot.setAttribute("cy", lasso.pts[1]); }
+}
+function cancelLasso() { lasso = null; updLive(); }
+// remove only the most recent line of the in-progress selection
+function undoSeg() {
+  const n = lasso.segs.pop();
+  if (!lasso.segs.length) return cancelLasso();
+  lasso.pts.length = n;
+  lasso.far = false;
+  for (let i = 2; i < n && !lasso.far; i += 2) if (!nearStart(lasso.pts[i], lasso.pts[i + 1])) lasso.far = true;
+  updLive();
+}
+const nearStart = (x, y) => Math.hypot(x - lasso.pts[0], y - lasso.pts[1]) * view.s < 20;
+function finishLasso() {
+  const pts = lasso.pts; cancelLasso();
+  if (regions.length >= 255) return;
+  const r = makeRegion(pts);
+  if (r) { regions.push(r); history.push({ k: "region", r }); applyRegion(r, regions.length); select(r); render(); }
+}
+function cancelAct() {
+  if (act?.type === "draw") { strokes.pop(); rebuildPaint(); render(); }
+  if (act?.type === "lasso") undoSeg();
+  act = null;
+}
+// keep outline width, dash size and start-dot size constant on screen, and march the ants
+(function ants(t) {
+  requestAnimationFrame(ants);
+  if (!W || !(sel || lasso)) return;
+  const k = 1 / view.s;
+  for (const el of ov.querySelectorAll(".base, .ant")) el.setAttribute("stroke-width", 1.5 * k);
+  for (const el of ov.querySelectorAll(".ant")) {
+    el.setAttribute("stroke-dasharray", `${5 * k} ${5 * k}`);
+    el.setAttribute("stroke-dashoffset", -((t / 50) % 10) * k);
+  }
+  startDot.setAttribute("r", 9 * k);
+})(0);
+stage.addEventListener("pointerdown", e => {
+  if (!W) return;
+  stage.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.pointerType });
+  if (e.pointerType === "pen") penSeen = true;
+  const pane = paneOf(e);
+  if (e.pointerType === "touch" && touchIds().length >= 2) {
+    if (act && act.touch && act.type !== "pinch") cancelAct();
+    if (!act || act.touch) startPinch(act?.pane || pane);
+    return;
+  }
+  if (act) return;
+  const touch = e.pointerType === "touch";
+  const mode = (touch && penSeen) || tool === "hand" || e.button === 1 ? "hand" : tool;
+  const [x, y] = toImg(e.clientX, e.clientY, pane);
+  if (mode === "hand") act = { type: "pan", pane, id: e.pointerId, touch, sx: e.clientX, sy: e.clientY, tx0: view.tx, ty0: view.ty };
+  else if (mode === "lasso") {
+    if (lasso && lasso.far && nearStart(x, y)) { finishLasso(); act = { type: "noop", pane, id: e.pointerId, touch }; return; }
+    const n0 = lasso ? lasso.pts.length : 0;
+    if (!lasso) lasso = { pts: [], segs: [], far: false };
+    lasso.segs.push(n0);
+    lasso.pts.push(x, y); updLive();
+    act = { type: "lasso", pane, id: e.pointerId, touch, n0, sx: e.clientX, sy: e.clientY };
+  } else {
+    const s = { v: mode === "black" ? 1 : mode === "white" ? 2 : 0, r: sizeIn.value / 2 / view.s, pts: [], clip: sel };
+    strokes.push(s); updThr(); strokeAdd(s, x, y); flush();
+    act = { type: "draw", pane, id: e.pointerId, touch, s };
+  }
+});
+stage.addEventListener("pointermove", e => {
+  showCursor(e);
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.pointerType });
+  if (!act) return;
+  if (act.type === "pinch") {
+    const [a, b] = act.ids.map(id => ptrs.get(id));
+    if (!a || !b) return;
+    if (Math.hypot(a.x - act.p0[0].x, a.y - act.p0[0].y) > 12 || Math.hypot(b.x - act.p0[1].x, b.y - act.p0[1].y) > 12)
+      act.moved = true;
+    if (!act.moved) return;
+    const r = act.pane.getBoundingClientRect();
+    const s = Math.min(40, Math.max(view.fit * .5, act.s0 * Math.hypot(a.x - b.x, a.y - b.y) / act.d0));
+    const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+    const px = (act.m0[0] - act.tx0) / act.s0, py = (act.m0[1] - act.ty0) / act.s0;
+    view.s = s; view.tx = mx - px * s; view.ty = my - py * s; applyView();
+    return;
+  }
+  if (act.id !== e.pointerId) return;
+  if (act.type === "pan") { view.tx = act.tx0 + e.clientX - act.sx; view.ty = act.ty0 + e.clientY - act.sy; applyView(); return; }
+  if (act.type === "noop") return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of (evs.length ? evs : [e])) {
+    const [x, y] = toImg(ev.clientX, ev.clientY, act.pane);
+    if (act.type === "draw") strokeAdd(act.s, x, y);
+    else { lasso.pts.push(x, y); if (!lasso.far && !nearStart(x, y)) lasso.far = true; }
+  }
+  if (act.type === "draw") flush(); else updLive();
+});
+function endPointer(e) {
+  ptrs.delete(e.pointerId);
+  if (!act) return;
+  if (act.type === "pinch") {
+    if (!act.ids.includes(e.pointerId)) return;
+    if (!act.moved && performance.now() - act.t0 < 350 && e.type === "pointerup") undo();
+    act = null; return;
+  }
+  if (act.id !== e.pointerId) return;
+  if (act.type === "draw") history.push({ k: "stroke" });
+  else if (act.type === "lasso") {
+    const n = lasso.pts.length;
+    if (!act.n0 && !lasso.far && Math.hypot(e.clientX - act.sx, e.clientY - act.sy) < 10) {
+      // a tap (not part of a selection): pick the area under it, or deselect
+      const x = Math.floor(lasso.pts[0]), y = Math.floor(lasso.pts[1]);
+      cancelLasso();
+      const id = x >= 0 && y >= 0 && x < W && y < H ? rid[y * W + x] : 0;
+      select(id ? regions[id - 1] : null);
+    } else if (lasso.far && nearStart(lasso.pts[n - 2], lasso.pts[n - 1])) finishLasso();
+  }
+  act = null; syncUI();
+}
+stage.addEventListener("pointerup", endPointer);
+stage.addEventListener("pointercancel", endPointer);
+
+function showCursor(e) {
+  const brush = ["black", "white", "erase"].includes(tool), lasso = tool === "lasso";
+  if (!W || !(brush || lasso) || e.pointerType === "touch") { cur.style.display = "none"; return; }
+  cur.classList.toggle("dot", lasso);
+  const d = +sizeIn.value;
+  Object.assign(cur.style, { display: "block", left: e.clientX + "px", top: e.clientY + "px", width: d + "px", height: d + "px" });
+}
+stage.addEventListener("pointerleave", () => cur.style.display = "none");
+
+syncUI();
+</script>
+</body>
+</html>

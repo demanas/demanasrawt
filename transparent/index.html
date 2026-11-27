@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Apps">
+<meta name="theme-color" content="#000000">
+<title>Transparent</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0b0b0c; color: #888;
+         font-family: system-ui, -apple-system, sans-serif;
+         display: flex; flex-direction: column; align-items: center; justify-content: center;
+         padding: 16px; gap: 16px; }
+  #drop { width: min(90vw, 520px); aspect-ratio: 1; border: 1px dashed #333; border-radius: 16px;
+          display: flex; align-items: center; justify-content: center; cursor: pointer;
+          overflow: hidden; position: relative;
+          background-color: #141416;
+          background-image: linear-gradient(45deg,#1c1c1f 25%,transparent 25%,transparent 75%,#1c1c1f 75%),
+                            linear-gradient(45deg,#1c1c1f 25%,transparent 25%,transparent 75%,#1c1c1f 75%);
+          background-size: 24px 24px; background-position: 0 0, 12px 12px; }
+  #drop.over { border-color: #777; }
+  #drop img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #hint { font-size: 0.95rem; }
+  #spin { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+          background: rgba(11,11,12,.6); }
+  #spin.on { display: flex; }
+  #spin div { width: 32px; height: 32px; border: 2px solid #333; border-top-color: #ccc;
+              border-radius: 50%; animation: r 0.8s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  #actions { display: flex; gap: 12px; min-height: 40px; }
+  button, a.btn { background: #1c1c1f; color: #ddd; border: 1px solid #333; border-radius: 10px;
+                  padding: 10px 18px; font: inherit; font-size: 0.95rem; cursor: pointer;
+                  text-decoration: none; }
+  button:hover, a.btn:hover { border-color: #666; }
+  .hidden { display: none !important; }
+  #home { position: fixed; top: 16px; left: 16px; color: #555; text-decoration: none; font-size: 1.2rem; }
+</style>
+</head>
+<body>
+<a id="home" href="/" aria-label="Home">←</a>
+<div id="drop">
+  <span id="hint">paste · drop · tap</span>
+  <img id="out" class="hidden" alt="">
+  <div id="spin"><div></div></div>
+</div>
+<div id="actions">
+  <button id="share" class="hidden">share</button>
+  <a id="save" class="btn hidden" download="transparent.png">save</a>
+  <button id="again" class="hidden">new</button>
+</div>
+<input id="file" type="file" accept="image/*" class="hidden">
+
+<script type="module">
+  import { removeBackground } from "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.6.0/+esm";
+
+  const drop = document.getElementById("drop"), hint = document.getElementById("hint"),
+        out = document.getElementById("out"), spin = document.getElementById("spin"),
+        save = document.getElementById("save"), again = document.getElementById("again"),
+        file = document.getElementById("file"), share = document.getElementById("share");
+  let busy = false, lastUrl = null, lastFile = null;
+
+  const canShareFiles = f => !!navigator.canShare && navigator.canShare({ files: [f] });
+
+  async function process(blob) {
+    if (busy || !blob || !blob.type.startsWith("image/")) return;
+    busy = true;
+    hint.classList.add("hidden");
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    out.src = URL.createObjectURL(blob);
+    out.classList.remove("hidden");
+    save.classList.add("hidden");
+    share.classList.add("hidden");
+    spin.classList.add("on");
+    try {
+      const result = await removeBackground(blob);
+      lastUrl = URL.createObjectURL(result);
+      out.src = lastUrl;
+      save.href = lastUrl;
+      save.classList.remove("hidden");
+      lastFile = new File([result], "transparent.png", { type: "image/png" });
+      if (canShareFiles(lastFile)) share.classList.remove("hidden");
+    } catch (e) {
+      console.error(e);
+      out.classList.add("hidden");
+      hint.textContent = "failed — try another image";
+      hint.classList.remove("hidden");
+    } finally {
+      spin.classList.remove("on");
+      again.classList.remove("hidden");
+      busy = false;
+    }
+  }
+
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+    if (item) process(item.getAsFile());
+  });
+  drop.addEventListener("click", () => { if (!busy) file.click(); });
+  file.addEventListener("change", () => { process(file.files[0]); file.value = ""; });
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", e => {
+    e.preventDefault(); drop.classList.remove("over");
+    process(e.dataTransfer.files[0]);
+  });
+  share.addEventListener("click", async () => {
+    try { await navigator.share({ files: [lastFile] }); }
+    catch (e) { if (e.name !== "AbortError") console.error(e); }
+  });
+  again.addEventListener("click", () => {
+    out.classList.add("hidden"); save.classList.add("hidden"); again.classList.add("hidden");
+    share.classList.add("hidden");
+    hint.textContent = "paste · drop · tap"; hint.classList.remove("hidden");
+  });
+</script>
+</body>
+</html>

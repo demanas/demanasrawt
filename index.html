@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Apps">
+<meta name="theme-color" content="#000000">
+<title>demanasrawt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@100;200&family=Orbitron:wght@400&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #000; color: #fff; font-family: "Orbitron", system-ui, sans-serif;
+         overflow: hidden; height: 100dvh; user-select: none; -webkit-user-select: none; }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  main { position: relative; z-index: 1; height: 100%; display: grid;
+         grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center;
+         padding: calc(env(safe-area-inset-top) + 24px) 6vw calc(env(safe-area-inset-bottom) + 24px);
+         gap: 4vw; touch-action: none; }
+  h1 { position: absolute; top: calc(env(safe-area-inset-top) + 24px); left: 6vw; margin: 0;
+       font-size: .75rem; font-weight: 400; letter-spacing: .6em; color: rgba(255,255,255,.45); }
+
+  /* ---- app list ---- */
+  #list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; }
+  .app { display: flex; align-items: center; gap: 18px; padding: 6px 0; color: rgba(255,255,255,.38);
+         font-family: "Exo 2", sans-serif; font-weight: 100; text-decoration: none;
+         font-size: clamp(1.05rem, 2.4vw, 1.6rem); letter-spacing: .32em; text-transform: uppercase;
+         cursor: pointer; transition: color .25s, transform .25s; transform-origin: left center; }
+  .app .tri { width: 0; height: 0; border-top: 8px solid transparent; border-bottom: 8px solid transparent;
+              border-left: 13px solid #fff; opacity: 0; transform: translateX(-10px);
+              transition: opacity .25s, transform .25s; flex: none;
+              filter: drop-shadow(0 0 6px rgba(255,255,255,.8)); }
+  .app.sel { color: #fff; transform: scale(1.1); font-weight: 200; text-shadow: 0 0 16px rgba(255,255,255,.6); }
+  .app.sel .tri { opacity: 1; transform: none; }
+  .app.soon:not(.sel) { color: rgba(255,255,255,.2); }
+
+  /* ---- holographic info panel ---- */
+  #stage3d { perspective: 1100px; }
+  #holo { position: relative; transform: rotateY(-9deg); transform-origin: left center;
+          background: linear-gradient(160deg, rgba(255,255,255,.075), rgba(255,255,255,.02) 55%, rgba(255,255,255,.05));
+          -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+          border: 1px solid rgba(255,255,255,.28);
+          box-shadow: 0 0 40px rgba(255,255,255,.07), inset 0 0 60px rgba(255,255,255,.04);
+          padding: 18px 22px 20px; overflow: hidden; animation: boot .55s ease-out both; }
+  #holo::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                 background: repeating-linear-gradient(0deg, rgba(255,255,255,.045) 0 1px, transparent 1px 3px); }
+  #holo::before { content: ""; position: absolute; left: 0; right: 0; height: 30%; top: -30%; pointer-events: none;
+                  background: linear-gradient(rgba(255,255,255,0), rgba(255,255,255,.06), rgba(255,255,255,0));
+                  animation: sweep 5s linear infinite; }
+  @keyframes sweep { to { top: 130%; } }
+  @keyframes boot {
+    0% { opacity: 0; transform: rotateY(-9deg) scale(.6, .015); }
+    35% { opacity: 1; transform: rotateY(-9deg) scale(1, .015); }
+    55% { opacity: .5; } 62% { opacity: 1; } 70% { opacity: .7; }
+    100% { opacity: 1; transform: rotateY(-9deg) scale(1, 1); }
+  }
+  .c { position: absolute; width: 14px; height: 14px; border: 0 solid #fff; filter: drop-shadow(0 0 4px #fff); }
+  .c.tl { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .c.tr { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
+  .c.bl { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; }
+  .c.br { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+
+  .hd { display: flex; justify-content: space-between; font-size: .62rem; letter-spacing: .3em;
+        color: rgba(255,255,255,.6); padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,.2); }
+  .body { animation: glitch .3s steps(3) both; }
+  @keyframes glitch { 0% { opacity: 0; transform: translateX(-6px); } 50% { opacity: .6; transform: translateX(3px); } 100% { opacity: 1; transform: none; } }
+  #holo h2 { margin: 18px 0 6px; font-family: "Exo 2", sans-serif; font-weight: 100;
+             font-size: clamp(1.6rem, 3.8vw, 2.6rem); letter-spacing: .3em; text-transform: uppercase;
+             text-shadow: 0 0 14px rgba(255,255,255,.45); }
+  .ticks { height: 8px; margin-bottom: 16px;
+           background: repeating-linear-gradient(90deg, rgba(255,255,255,.45) 0 1px, transparent 1px 8px);
+           -webkit-mask: linear-gradient(90deg, #000, transparent); mask: linear-gradient(90deg, #000, transparent); }
+  #holo p { margin: 0 0 18px; max-width: 38ch; font-family: "Exo 2", sans-serif; font-weight: 200;
+            font-size: 1rem; line-height: 1.6; letter-spacing: .04em; color: rgba(255,255,255,.78); }
+  .stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: .62rem;
+           letter-spacing: .25em; margin-bottom: 20px; }
+  .stats dt { color: rgba(255,255,255,.45); }
+  .stats dd { margin: 0; color: #fff; }
+  .bar { height: 4px; background: rgba(255,255,255,.12); margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: #fff; box-shadow: 0 0 8px #fff; }
+  .open { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+          border: 1px solid rgba(255,255,255,.7); background: rgba(255,255,255,.06); color: #fff;
+          text-decoration: none; font-size: .75rem; letter-spacing: .45em; transition: background .2s, color .2s; }
+  .open:hover, .open:active { background: #fff; color: #000; }
+  .open.off { border-color: rgba(255,255,255,.2); color: rgba(255,255,255,.35); background: transparent; pointer-events: none; }
+
+  @media (max-width: 640px) {
+    main { grid-template-columns: 1fr; align-content: center; gap: 28px; padding-top: calc(env(safe-area-inset-top) + 64px); }
+    #list { gap: 10px; }
+    #holo, #holo { transform: none; animation-name: bootflat; }
+    @keyframes bootflat { 0% { opacity: 0; transform: scale(.6, .015); } 35% { opacity: 1; transform: scale(1, .015); }
+                          100% { opacity: 1; transform: none; } }
+  }
+  @media (prefers-reduced-motion: reduce) { #holo, .body, #holo::before { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<main id="main">
+  <h1>MY APPS</h1>
+  <ul id="list"></ul>
+  <div id="stage3d">
+    <section id="holo" aria-live="polite">
+      <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+      <div class="hd"><span>◢ SYS // APP DATA</span><span id="idx"></span></div>
+      <div id="body" class="body"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// ---------- apps ----------
+const apps = [
+  { name: "Transparent", kind: "IMAGE", href: "/transparent/", build: "1.1",
+    desc: "Paste a photo and the background disappears. Keeps just the subject as a transparent PNG." },
+  { name: "Threshold", kind: "PRINT", href: "/threshold/", build: "1.6",
+    desc: "Turn photos into pure black and white for one-color screen printing. Adjust areas, touch up with the pencil." },
+  // test entries
+  { name: "Halftone", kind: "PRINT", desc: "Coming soon." },
+  { name: "Registration", kind: "PRINT", desc: "Coming soon." },
+  { name: "Ink Mixer", kind: "COLOR", desc: "Coming soon." },
+  { name: "Sketchbook", kind: "DRAW", desc: "Coming soon." },
+];
+
+const main = document.getElementById("main"), list = document.getElementById("list"),
+      body = document.getElementById("body"), idx = document.getElementById("idx");
+let cur = 0, shown = false;
+try { cur = Math.min(apps.length - 1, +sessionStorage.getItem("appSel") || 0); } catch {}
+
+apps.forEach((a, i) => {
+  const li = document.createElement("li");
+  const el = document.createElement("a");
+  el.className = "app" + (a.href ? "" : " soon");
+  if (a.href) el.href = a.href;
+  el.innerHTML = `<span class="tri"></span><span>${a.name}</span>`;
+  // first tap selects, tapping the selected app opens it
+  el.addEventListener("click", e => { if (i !== cur || !a.href) { e.preventDefault(); select(i); } });
+  el.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") select(i); });
+  li.appendChild(el); list.appendChild(li);
+});
+
+const pad = n => String(n).padStart(2, "0");
+function select(i) {
+  i = Math.max(0, Math.min(apps.length - 1, i));
+  if (i === cur && shown) return;
+  cur = i; shown = true;
+  try { sessionStorage.setItem("appSel", i); } catch {}
+  [...list.querySelectorAll(".app")].forEach((el, k) => el.classList.toggle("sel", k === i));
+  const a = apps[i], on = !!a.href;
+  idx.textContent = `${pad(i + 1)} / ${pad(apps.length)}`;
+  body.innerHTML = `
+    <h2>${a.name}</h2>
+    <div class="ticks"></div>
+    <p>${a.desc}</p>
+    <dl class="stats">
+      <dt>TYPE</dt><dd>${a.kind}</dd>
+      <dt>STATUS</dt><dd>${on ? "ONLINE" : "OFFLINE"}</dd>
+      <dt>BUILD</dt><dd>${a.build || "--"}<div class="bar"><i style="width:${on ? 100 : 12}%"></i></div></dd>
+    </dl>
+    ${on ? `<a class="open" href="${a.href}"><span>OPEN</span><span>▸</span></a>` : `<span class="open off"><span>LOCKED</span><span>■</span></span>`}`;
+  // replay the flicker-in for the new content
+  body.style.animation = "none"; body.offsetHeight; body.style.animation = "";
+}
+select(cur);
+
+// ---------- scroll / swipe / keys ----------
+let acc = 0, lock = 0;
+function step(d) {
+  const now = performance.now();
+  if (now < lock) return;
+  lock = now + 160;
+  select(cur + d);
+}
+addEventListener("wheel", e => {
+  e.preventDefault();
+  acc += e.deltaY;
+  if (Math.abs(acc) > 40) { step(Math.sign(acc)); acc = 0; }
+}, { passive: false });
+
+let ty = null;
+main.addEventListener("touchstart", e => { ty = e.touches[0].clientY; }, { passive: true });
+main.addEventListener("touchmove", e => {
+  if (ty === null) return;
+  e.preventDefault();
+  const dy = e.touches[0].clientY - ty;
+  if (Math.abs(dy) > 36) { select(cur + (dy < 0 ? 1 : -1)); ty = e.touches[0].clientY; }
+}, { passive: false });
+main.addEventListener("touchend", () => { ty = null; });
+
+addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); select(cur + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); select(cur - 1); }
+  else if (e.key === "Enter" && apps[cur].href) location.href = apps[cur].href;
+});
+
+// ---------- background: flowing light ribbons + drifting particles ----------
+const cv = document.getElementById("bg"), g = cv.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W, H, dpr, parts = [];
+function resize() {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const n = Math.round(Math.min(140, W * H / 9000));
+  parts = Array.from({ length: n }, () => ({
+    x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.6 + .3,
+    vx: Math.random() * .25 + .05, vy: -(Math.random() * .15 + .02),
+    ph: Math.random() * Math.PI * 2, sp: Math.random() * .02 + .005,
+  }));
+}
+addEventListener("resize", resize);
+resize();
+
+// y-position of a ribbon line at x and time t
+const wave = (x, t, k, lane) =>
+  H * (.62 + lane * .06) + Math.sin(x * .0042 + t * .00035 + k * .09 + lane) * H * .07
+  + Math.sin(x * .0011 - t * .0002 + lane * 2) * H * .1 + Math.sin(x * .009 + t * .0006 + k * .04) * 6;
+
+function frame(t) {
+  const bgGrad = g.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, "#000"); bgGrad.addColorStop(1, "#0b0b0b");
+  g.fillStyle = bgGrad; g.fillRect(0, 0, W, H);
+
+  // ribbons: bundles of thin lines that fan in and out
+  g.globalCompositeOperation = "lighter";
+  for (let lane = 0; lane < 2; lane++) {
+    for (let k = 0; k < 18; k++) {
+      g.beginPath();
+      for (let x = -20; x <= W + 20; x += 14) {
+        const y = wave(x, t, k, lane) + k * (2.2 + Math.sin(x * .003 + t * .0003) * 1.8);
+        x === -20 ? g.moveTo(x, y) : g.lineTo(x, y);
+      }
+      g.strokeStyle = `rgba(255,255,255,${(lane ? .035 : .05) * (1 - Math.abs(k - 9) / 10)})`;
+      g.lineWidth = 1;
+      g.stroke();
+    }
+  }
+  // soft glow under the main ribbon
+  const glow = g.createRadialGradient(W * .5, H * .7, 0, W * .5, H * .7, Math.max(W, H) * .6);
+  glow.addColorStop(0, "rgba(255,255,255,.05)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+
+  // particles
+  for (const p of parts) {
+    if (!still) {
+      p.x += p.vx; p.y += p.vy; p.ph += p.sp;
+      if (p.x > W + 5) p.x = -5;
+      if (p.y < -5) { p.y = H + 5; p.x = Math.random() * W; }
+    }
+    const a = .25 + .55 * (.5 + .5 * Math.sin(p.ph));
+    g.fillStyle = `rgba(255,255,255,${a})`;
+    g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill();
+    if (p.r > 1.5) { g.fillStyle = `rgba(255,255,255,${a * .12})`; g.beginPath(); g.arc(p.x, p.y, p.r * 4, 0, Math.PI * 2); g.fill(); }
+  }
+  g.globalCompositeOperation = "source-over";
+  if (!still) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
