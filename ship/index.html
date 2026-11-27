@@ -13,7 +13,7 @@
 <title>demanasrawt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@100;200&family=Orbitron:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@100;200;400&family=Orbitron:wght@400&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { height: 100dvh; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
@@ -26,31 +26,31 @@
 <script>
 // ---------- apps ----------
 const apps = [
-  { name: "Transparent", kind: "IMAGE", href: "/transparent/", build: "1.1",
+  { name: "Transparent", kind: "Image", href: "/transparent/", version: "1.1",
     desc: "Paste a photo and the background disappears. Keeps just the subject as a transparent PNG." },
-  { name: "Threshold", kind: "PRINT", href: "/threshold/", build: "1.6",
+  { name: "Threshold", kind: "Print", href: "/threshold/", version: "1.6",
     desc: "Turn photos into pure black and white for one-color screen printing. Adjust areas, touch up with the pencil." },
   // test entries
-  { name: "Halftone", kind: "PRINT", desc: "Coming soon." },
-  { name: "Registration", kind: "PRINT", desc: "Coming soon." },
-  { name: "Ink Mixer", kind: "COLOR", desc: "Coming soon." },
-  { name: "Sketchbook", kind: "DRAW", desc: "Coming soon." },
+  { name: "Halftone", kind: "Print", desc: "Coming soon." },
+  { name: "Registration", kind: "Print", desc: "Coming soon." },
+  { name: "Ink Mixer", kind: "Color", desc: "Coming soon." },
+  { name: "Sketchbook", kind: "Drawing", desc: "Coming soon." },
 ];
-let cur = 0, changedAt = 0;
+let cur = 0;
 try { cur = Math.min(apps.length - 1, +sessionStorage.getItem("appSel") || 0); } catch {}
 function select(i) {
   i = Math.max(0, Math.min(apps.length - 1, i));
   if (i === cur) return;
-  cur = i; changedAt = performance.now();
+  cur = i;
   try { sessionStorage.setItem("appSel", i); } catch {}
   btnLabelDirty = true;
+  glitch(holos[1], .6);      // small color-split blip on the info display when it changes
 }
 
-// ---------- seeded random ----------
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-// ---------- hologram drawing (2D canvas -> texture) ----------
+// ---------- display drawing (2D canvas -> texture) ----------
 const EXO = '"Exo 2", sans-serif', ORB = '"Orbitron", sans-serif';
 function spaced(c, text, x, y, em, align = "left") {
   const sp = parseFloat(c.font.replace(/^\d+ /, "")) * em;
@@ -69,26 +69,23 @@ function wrap(c, text, maxW) {
   return out;
 }
 const scan = document.createElement("canvas"); scan.width = 4; scan.height = 4;
-{ const s = scan.getContext("2d"); s.fillStyle = "rgba(255,255,255,.07)"; s.fillRect(0, 0, 4, 1); }
+{ const s = scan.getContext("2d"); s.fillStyle = "rgba(255,255,255,.06)"; s.fillRect(0, 0, 4, 1); }
 
-// dark translucent projection field, so white text stays readable over the white hull
-function holoBase(c, W, H, title, right) {
+function displayBase(c, W, H, title, right) {
   c.clearRect(0, 0, W, H);
   const bg = c.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, "rgba(14,16,18,.9)"); bg.addColorStop(1, "rgba(6,7,8,.94)");
   c.fillStyle = bg; c.fillRect(8, 8, W - 16, H - 16);
-  c.fillStyle = "rgba(255,255,255,.65)"; c.font = `26px ${ORB}`; c.textBaseline = "alphabetic";
-  spaced(c, title, 50, 74, .3);
-  if (right) spaced(c, right, W - 50, 74, .3, "right");
+  c.fillStyle = "rgba(255,255,255,.7)"; c.font = `24px ${ORB}`; c.textBaseline = "alphabetic";
+  spaced(c, title, 50, 74, .25);
+  if (right) spaced(c, right, W - 50, 74, .25, "right");
   c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(50, 98, W - 100, 2);
 }
-function holoFX(c, W, H, t) {
+function displayFX(c, W, H, t) {
   c.fillStyle = c.createPattern(scan, "repeat"); c.fillRect(8, 8, W - 16, H - 16);
   const y = ((t * .00016) % 1.4 - .2) * H, sw = c.createLinearGradient(0, y - 140, 0, y + 140);
-  sw.addColorStop(0, "rgba(255,255,255,0)"); sw.addColorStop(.5, "rgba(255,255,255,.06)"); sw.addColorStop(1, "rgba(255,255,255,0)");
+  sw.addColorStop(0, "rgba(255,255,255,0)"); sw.addColorStop(.5, "rgba(255,255,255,.05)"); sw.addColorStop(1, "rgba(255,255,255,0)");
   c.fillStyle = sw; c.fillRect(8, Math.max(8, y - 140), W - 16, 280);
-  // occasional interference line
-  if (Math.sin(t * .0021) > .97) { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(8, (t * .37) % H, W - 16, 3); }
   c.strokeStyle = "rgba(255,255,255,.45)"; c.lineWidth = 2; c.strokeRect(9, 9, W - 18, H - 18);
   c.strokeStyle = "#fff"; c.lineWidth = 6; c.shadowColor = "#fff"; c.shadowBlur = 14;
   for (const [x, y2, dx, dy] of [[9, 9, 1, 1], [W - 9, 9, -1, 1], [9, H - 9, 1, -1], [W - 9, H - 9, -1, -1]]) {
@@ -96,7 +93,6 @@ function holoFX(c, W, H, t) {
   }
   c.shadowBlur = 0;
 }
-const jitter = t => { const k = (t - changedAt) / 260; return k < 1 ? (Math.random() - .5) * 22 * (1 - k) : 0; };
 
 const LW = 900, LH = 1140, RW = 1300, RH = 880;
 const leftCv = document.createElement("canvas"); leftCv.width = LW; leftCv.height = LH;
@@ -106,7 +102,7 @@ const LIST_TOP = 150, LIST_BOTTOM = LH - 80;
 const rowH = () => Math.min(150, (LIST_BOTTOM - LIST_TOP) / apps.length);
 
 function drawLeft(t) {
-  const c = lc; holoBase(c, LW, LH, "◢ SYS // APPS", `${apps.length} LOADED`);
+  const c = lc; displayBase(c, LW, LH, "APPLICATIONS", String(apps.length));
   const rh = rowH();
   apps.forEach((a, i) => {
     const y = LIST_TOP + rh * (i + .5), sel = i === cur;
@@ -122,78 +118,70 @@ function drawLeft(t) {
   });
   c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(LW - 48, LIST_TOP, 3, LIST_BOTTOM - LIST_TOP);
   c.fillStyle = "#fff"; c.fillRect(LW - 50, LIST_TOP + rh * cur, 7, rh);
-  holoFX(c, LW, LH, t);
+  displayFX(c, LW, LH, t);
 }
 function drawRight(t) {
   const c = rc, a = apps[cur], on = !!a.href;
-  holoBase(c, RW, RH, "◢ SYS // APP DATA", `${String(cur + 1).padStart(2, "0")} / ${String(apps.length).padStart(2, "0")}`);
-  c.save(); c.translate(jitter(t), 0);
+  displayBase(c, RW, RH, a.kind.toUpperCase(), `${cur + 1} OF ${apps.length}`);
   c.textBaseline = "alphabetic";
   c.font = `100 104px ${EXO}`; c.fillStyle = "#fff"; c.shadowColor = "rgba(255,255,255,.65)"; c.shadowBlur = 22;
   spaced(c, a.name.toUpperCase(), 50, 225, .26); c.shadowBlur = 0;
-  for (let x = 50; x < 760; x += 14) { c.fillStyle = `rgba(255,255,255,${.55 * (1 - (x - 50) / 710)})`; c.fillRect(x, 254, 2, 14); }
+  c.fillStyle = "rgba(255,255,255,.3)"; c.fillRect(50, 258, 710, 2);
   c.font = `200 38px ${EXO}`; c.fillStyle = "rgba(255,255,255,.88)";
   wrap(c, a.desc, 720).forEach((l, i) => c.fillText(l, 50, 340 + i * 56));
-  const rows = [["TYPE", a.kind], ["STATUS", on ? "ONLINE" : "OFFLINE"], ["BUILD", a.build || "--"]];
-  c.font = `24px ${ORB}`;
+  const rows = [["Type", a.kind], ["Status", on ? "Available" : "Coming soon"], ["Version", a.version || "—"]];
   rows.forEach(([k, v], i) => {
     const y = 350 + i * 66;
-    c.fillStyle = "rgba(255,255,255,.5)"; spaced(c, k, 860, y, .25);
-    c.fillStyle = "#fff"; spaced(c, v, 1040, y, .25);
+    c.font = `400 26px ${EXO}`; c.fillStyle = "rgba(255,255,255,.5)"; spaced(c, k.toUpperCase(), 860, y, .15);
+    c.font = `200 30px ${EXO}`; c.fillStyle = "#fff"; c.fillText(v, 1040, y);
   });
-  c.fillStyle = "rgba(255,255,255,.14)"; c.fillRect(860, 520, 380, 7);
-  c.fillStyle = "#fff"; c.shadowColor = "#fff"; c.shadowBlur = 12; c.fillRect(860, 520, on ? 380 : 44, 7); c.shadowBlur = 0;
-  c.font = `22px ${ORB}`; c.fillStyle = "rgba(255,255,255,.6)";
-  spaced(c, on ? "▼  PRESS CONSOLE BUTTON TO LAUNCH" : "■  MODULE NOT INSTALLED", 50, RH - 60, .3);
-  c.restore();
-  holoFX(c, RW, RH, t);
+  c.font = `400 24px ${EXO}`; c.fillStyle = "rgba(255,255,255,.6)";
+  spaced(c, on ? "PRESS OPEN BELOW TO LAUNCH" : "NOT AVAILABLE YET", 50, RH - 60, .2);
+  displayFX(c, RW, RH, t);
 }
 
-// ---------- procedural hull textures ----------
-function hullTextures(variant) {
-  const S = 512;
+// ---------- hull material (glossy, scratched, grimy) ----------
+function hullTexture(S = 1024) {
   const mk = () => { const cv = document.createElement("canvas"); cv.width = cv.height = S; return [cv, cv.getContext("2d")]; };
   const [col, c] = mk(), [rough, r] = mk(), [bump, b] = mk();
   c.fillStyle = "#ecebe7"; c.fillRect(0, 0, S, S);
-  r.fillStyle = "rgb(70,70,70)"; r.fillRect(0, 0, S, S);       // fairly glossy
+  r.fillStyle = "rgb(70,70,70)"; r.fillRect(0, 0, S, S);
   b.fillStyle = "rgb(128,128,128)"; b.fillRect(0, 0, S, S);
-  // fine speckle / grain
-  for (let i = 0; i < 9000; i++) {
-    const x = rnd() * S, y = rnd() * S, v = rnd();
-    c.fillStyle = `rgba(0,0,0,${v * .05})`; c.fillRect(x, y, 1.5, 1.5);
-    b.fillStyle = `rgba(${v > .5 ? 255 : 0},${v > .5 ? 255 : 0},${v > .5 ? 255 : 0},.18)`; b.fillRect(x, y, 2, 2);
-  }
-  // grime streaks running down
-  for (let i = 0; i < 14; i++) {
-    const x = rnd() * S, w = 2 + rnd() * 14, h = 60 + rnd() * 260, y = rnd() * S * .5;
-    const gr = c.createLinearGradient(0, y, 0, y + h);
-    gr.addColorStop(0, `rgba(40,38,34,${.05 + rnd() * .07})`); gr.addColorStop(1, "rgba(40,38,34,0)");
-    c.fillStyle = gr; c.fillRect(x, y, w, h);
-    r.fillStyle = "rgba(255,255,255,.12)"; r.fillRect(x, y, w, h * .6);
-  }
-  // scratches
+  // large soft mottling so big panels don't look flat
   for (let i = 0; i < 40; i++) {
-    const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 10 + rnd() * 60;
-    for (const [ctx, st] of [[c, "rgba(90,90,90,.18)"], [r, "rgba(255,255,255,.4)"], [b, "rgba(0,0,0,.5)"]]) {
+    const x = rnd() * S, y = rnd() * S, rr = 60 + rnd() * 200, gr = c.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, `rgba(60,58,52,${rnd() * .045})`); gr.addColorStop(1, "rgba(60,58,52,0)");
+    c.fillStyle = gr; c.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+    r.fillStyle = `rgba(255,255,255,${rnd() * .08})`; r.beginPath(); r.arc(x, y, rr * .6, 0, 6.29); r.fill();
+  }
+  for (let i = 0; i < 30000; i++) {
+    const x = rnd() * S, y = rnd() * S, v = rnd();
+    c.fillStyle = `rgba(0,0,0,${v * .045})`; c.fillRect(x, y, 1.5, 1.5);
+    b.fillStyle = v > .5 ? "rgba(255,255,255,.16)" : "rgba(0,0,0,.16)"; b.fillRect(x, y, 2, 2);
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * S, w = 2 + rnd() * 16, h = 80 + rnd() * 380, y = rnd() * S * .7;
+    const gr = c.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, `rgba(40,38,34,${.04 + rnd() * .06})`); gr.addColorStop(1, "rgba(40,38,34,0)");
+    c.fillStyle = gr; c.fillRect(x, y, w, h);
+    r.fillStyle = "rgba(255,255,255,.1)"; r.fillRect(x, y, w, h * .6);
+  }
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 10 + rnd() * 70;
+    for (const [ctx, st] of [[c, "rgba(90,90,90,.16)"], [r, "rgba(255,255,255,.4)"], [b, "rgba(0,0,0,.5)"]]) {
       ctx.strokeStyle = st; ctx.lineWidth = .8; ctx.beginPath();
       ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
     }
   }
-  // worn, darker edges
-  for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [S, 0, S - 1, 0], [0, S, 0, S - 1]]) {
-    const gr = c.createLinearGradient(x0, y0, x0 + (x1 - x0) * 40, y0 + (y1 - y0) * 40);
-    gr.addColorStop(0, "rgba(30,30,28,.28)"); gr.addColorStop(1, "rgba(30,30,28,0)");
-    c.fillStyle = gr; c.fillRect(0, 0, S, S);
-  }
-  // decals
-  c.fillStyle = "#151515"; c.textBaseline = "top";
-  if (variant === 1) { c.font = `bold 34px ${ORB}`; c.fillText(`C-${String(Math.floor(rnd() * 90 + 10))}`, 40, 40); c.font = `14px ${ORB}`; c.fillText("PRESSURIZED · DO NOT OPEN", 42, 84); }
-  if (variant === 2) { for (let k = 0; k < 9; k++) { c.beginPath(); c.moveTo(k * 56 - 20, S - 70); c.lineTo(k * 56 + 8, S - 70); c.lineTo(k * 56 + 36, S - 40); c.lineTo(k * 56 + 8, S - 40); c.closePath(); c.fill(); } }
-  if (variant === 3) { c.font = `12px ${ORB}`; for (let k = 0; k < 4; k++) c.fillText(`▲ ${Math.floor(rnd() * 9000 + 1000)}-${k}`, S - 140, 40 + k * 20); }
-  const tex = cv => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  const tex = cv => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
   const map = tex(col); map.encoding = THREE.sRGBEncoding;
+  return { map, roughnessMap: tex(rough), bumpMap: tex(bump) };
+}
+const hullTex = hullTexture();
+function hullMat(w, h) {
+  const rep = t => { const c = t.clone(); c.repeat.set(w / 4, h / 4); c.offset.set(rnd(), rnd()); c.needsUpdate = true; return c; };
   return new THREE.MeshPhysicalMaterial({
-    map, roughnessMap: tex(rough), bumpMap: tex(bump), bumpScale: .006,
+    map: rep(hullTex.map), roughnessMap: rep(hullTex.roughnessMap), bumpMap: rep(hullTex.bumpMap), bumpScale: .006,
     roughness: 1, metalness: .15, clearcoat: .6, clearcoatRoughness: .18,
   });
 }
@@ -209,7 +197,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
 
-// reflection environment: a dim room with bright strip lights, so the gloss has something to reflect
+// reflection environment: dim room with strip lights for the gloss to pick up
 {
   const env = new THREE.Scene();
   env.add(new THREE.Mesh(new THREE.BoxGeometry(30, 20, 30), new THREE.MeshBasicMaterial({ color: 0x1c1c1e, side: THREE.BackSide })));
@@ -219,43 +207,43 @@ const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
     if (y > 9) p.rotation.x = Math.PI / 2; else p.rotation.y = ry;
     env.add(p);
   }
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(env, .03).texture;
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(env, .03).texture;
 }
 
-const hull = [0, 0, 0, 0, 1, 2, 3].map(v => hullTextures(v));
 const black = new THREE.MeshStandardMaterial({ color: 0x080808, roughness: .7 });
 const dark = new THREE.MeshPhysicalMaterial({ color: 0x18181a, roughness: .35, metalness: .8, clearcoat: .4 });
 const box = (w, h, d, mat, x, y, z) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
 };
-box(60, 40, .1, black, 0, 0, -.25);       // shows through the gaps as panel lines
+box(60, 40, .1, black, 0, 0, -.25);       // shows through the seams
 
-// layout (world units). holograms float in front of the hull
+// layout (world units). displays float in front of the hull
 const HL = { x: -2.75, y: .55, w: 3.9, h: 4.94, z: 1.35 }, HR = { x: 2.35, y: 1.15, w: 5.4, h: 3.66, z: 1.35 };
 const BTN = { x: HR.x, y: -2.55 };
 
-// hull: vertical strips split into panels, separated by thin black seams
-const GAP = .05;
-for (let x = -15; x < 15;) {
-  const w = [.9, 1.4, 2.1, 1.1, 1.7][Math.floor(rnd() * 5)], x0 = x, x1 = x + w; x = x1;
-  for (let y = -13; y < 13;) {
-    const y0 = y, y1 = Math.min(13, y + 1.2 + rnd() * 3.2); y = y1;
-    const pw = x1 - x0 - GAP, ph = y1 - y0 - GAP, d = .3 + (rnd() < .25 ? .08 : 0);
-    const m = box(pw, ph, d, hull[Math.floor(rnd() * hull.length)], (x0 + x1) / 2, (y0 + y1) / 2, d / 2 - .2);
-    if (pw > .8 && ph > 1 && rnd() < .22) {
-      for (let k = 0; k < 5; k++) box(pw * .5, .045, .02, black, m.position.x, y0 + ph * .2 + k * .12, d - .19);
-    } else if (rnd() < .3) {
-      const bolt = new THREE.CylinderGeometry(.045, .045, .04, 12);
-      for (const [bx, by] of [[x0 + .15, y0 + .15], [x1 - .15, y0 + .15], [x0 + .15, y1 - .15], [x1 - .15, y1 - .15]]) {
-        const bm = new THREE.Mesh(bolt, dark); bm.rotation.x = Math.PI / 2; bm.position.set(bx, by, d - .18); scene.add(bm);
-      }
-    }
-  }
+// hull: three large panels — two upper halves and a lower console band
+const SEAM_X = -.25, SEAM_Y = -1.75, GAP = .06;
+for (const [x0, x1, y0, y1, d] of [[-16, SEAM_X, SEAM_Y, 14, .3], [SEAM_X, 16, SEAM_Y, 14, .3], [-16, 16, -14, SEAM_Y, .42]]) {
+  const w = x1 - x0 - GAP, h = y1 - y0 - GAP;
+  box(w, h, d, hullMat(w, h), (x0 + x1) / 2, (y0 + y1) / 2, d / 2 - .2);
+}
+// a few deliberate details: bolts along the seams, one vent, a hazard stripe
+const bolt = new THREE.CylinderGeometry(.05, .05, .04, 14);
+for (const [bx, by] of [[SEAM_X - .2, 3.6], [SEAM_X + .2, 3.6], [SEAM_X - .2, -1.45], [SEAM_X + .2, -1.45], [-5.2, SEAM_Y - .3], [-3.6, SEAM_Y - .3], [5.6, SEAM_Y - .3], [-5.2, SEAM_Y + .3], [5.6, SEAM_Y + .3]]) {
+  const m = new THREE.Mesh(bolt, dark); m.rotation.x = Math.PI / 2; m.position.set(bx, by, by < SEAM_Y ? .24 : .12); scene.add(m);
+}
+for (let k = 0; k < 6; k++) box(1.0, .05, .02, black, -.1, -2.75 - k * .13, .23);
+{
+  const cv = document.createElement("canvas"); cv.width = 512; cv.height = 64;
+  const c = cv.getContext("2d"); c.fillStyle = "#141414";
+  for (let k = -1; k < 13; k++) { c.beginPath(); c.moveTo(k * 44, 64); c.lineTo(k * 44 + 22, 64); c.lineTo(k * 44 + 50, 0); c.lineTo(k * 44 + 28, 0); c.closePath(); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .22), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .5 }));
+  m.position.set(-2.75, -3.45, .225); scene.add(m);
 }
 
-// hologram projectors: a dark emitter bar on the hull, a faint beam, and the floating display
+// ---------- displays: projector, beam, and a shader that can split colors when it glitches ----------
 const holos = [];
 const beamTex = (() => {
   const cv = document.createElement("canvas"); cv.width = 4; cv.height = 256;
@@ -264,53 +252,69 @@ const beamTex = (() => {
   c.fillStyle = gr; c.fillRect(0, 0, 4, 256);
   return new THREE.CanvasTexture(cv);
 })();
+const holoShader = {
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D map; uniform vec2 shift; uniform float sy, sh, so;
+    varying vec2 vUv;
+    void main() {
+      vec2 uv = vUv;
+      if (abs(uv.y - sy) < sh) uv.x += so;          // torn horizontal slice
+      vec4 g = texture2D(map, uv), r = texture2D(map, uv + shift), b = texture2D(map, uv - shift);
+      gl_FragColor = vec4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
+    }`,
+};
 function makeHolo(s, cv) {
-  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const ex = s.x, ey = s.y - s.h / 2 - .55;
-  // emitter housing + glowing slit
-  box(s.w * .7, .32, .4, dark, ex, ey, .12);
-  const slit = box(s.w * .62, .05, .02, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), ex, ey + .02, .33);
+  box(s.w * .7, .32, .4, dark, ex, ey, ey < SEAM_Y ? .24 : .12);
+  const slit = box(s.w * .62, .05, .02, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), ex, ey + .02, ey < SEAM_Y ? .45 : .33);
   slit.castShadow = false;
-  // beam: from the slit up to the bottom edge of the display
-  const g = new THREE.BufferGeometry();
-  const hw0 = s.w * .31, hw1 = s.w / 2, yb = s.y - s.h / 2;
-  g.setAttribute("position", new THREE.Float32BufferAttribute([
-    ex - hw0, ey, .34, ex + hw0, ey, .34, ex + hw1, yb, s.z, ex - hw1, yb, s.z], 3));
+  const g = new THREE.BufferGeometry(), hw0 = s.w * .31, hw1 = s.w / 2, yb = s.y - s.h / 2, z0 = ey < SEAM_Y ? .46 : .34;
+  g.setAttribute("position", new THREE.Float32BufferAttribute([ex - hw0, ey, z0, ex + hw0, ey, z0, ex + hw1, yb, s.z, ex - hw1, yb, s.z], 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
   g.setIndex([0, 1, 2, 0, 2, 3]);
   const beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, depthWrite: false,
-    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: .5, toneMapped: false }));
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: .4, toneMapped: false }));
   scene.add(beam);
-  // the display
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const uniforms = { map: { value: tex }, shift: { value: new THREE.Vector2() }, sy: { value: 0 }, sh: { value: 0 }, so: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ ...holoShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), mat);
   plane.position.set(s.x, s.y, s.z); scene.add(plane);
-  // light spill onto the hull
   const glow = new THREE.PointLight(0xffffff, .25, 5); glow.position.set(s.x, s.y, s.z + .3); scene.add(glow);
-  holos.push({ tex, mat, plane, beam, base: s.y, ph: rnd() * 6 });
+  const h = { tex, uniforms, plane, next: 0, until: 0 };
+  holos.push(h);
   return plane;
+}
+// start a short glitch burst: colors split sideways, sometimes a slice tears
+function glitch(h, strength = 1) {
+  const now = performance.now();
+  h.until = now + 70 + Math.random() * 110;
+  h.uniforms.shift.value.set((.0012 + Math.random() * .0025) * strength * (Math.random() < .5 ? -1 : 1), 0);
+  const tear = Math.random() < .6;
+  h.uniforms.sy.value = Math.random(); h.uniforms.sh.value = tear ? .005 + Math.random() * .03 : 0;
+  h.uniforms.so.value = (Math.random() - .5) * .012 * strength;
 }
 const leftHolo = makeHolo(HL, leftCv); makeHolo(HR, rightCv);
 
 // console with the launch button
-const consoleMat = hull[0];
-box(3.4, 1.3, .55, consoleMat, BTN.x, BTN.y, .08);
+const conW = 3.4, conH = 1.3;
+box(conW, conH, .5, hullMat(conW, conH), BTN.x, BTN.y, .45);
 const ring = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .2, 48), dark);
-ring.rotation.x = Math.PI / 2; ring.position.set(BTN.x - .65, BTN.y - .05, .44); ring.castShadow = true; scene.add(ring);
+ring.rotation.x = Math.PI / 2; ring.position.set(BTN.x - .65, BTN.y - .05, .78); ring.castShadow = true; scene.add(ring);
 const capMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .25, roughness: .2, clearcoat: 1 });
 const cap = new THREE.Mesh(new THREE.CylinderGeometry(.4, .42, .2, 48), capMat);
-cap.rotation.x = Math.PI / 2; cap.position.set(BTN.x - .65, BTN.y - .05, .56); cap.castShadow = true; scene.add(cap);
+cap.rotation.x = Math.PI / 2; cap.position.set(BTN.x - .65, BTN.y - .05, .9); cap.castShadow = true; scene.add(cap);
 const labCv = document.createElement("canvas"); labCv.width = 512; labCv.height = 160;
 const labTex = new THREE.CanvasTexture(labCv); labTex.encoding = THREE.sRGBEncoding;
 const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .5), new THREE.MeshBasicMaterial({ map: labTex, transparent: true }));
-label.position.set(BTN.x + .82, BTN.y - .05, .36); scene.add(label);
+label.position.set(BTN.x + .82, BTN.y - .05, .705); scene.add(label);
 let btnLabelDirty = true;
 function drawLabel() {
   const c = labCv.getContext("2d"), on = !!apps[cur].href;
   c.clearRect(0, 0, 512, 160);
-  c.fillStyle = "#111"; c.font = `44px ${ORB}`; c.textBaseline = "middle";
-  spaced(c, on ? "OPEN" : "LOCKED", 10, 70, .3);
-  c.font = `18px ${ORB}`; c.fillStyle = "#555"; spaced(c, "LAUNCH MODULE", 12, 125, .3);
+  c.fillStyle = on ? "#111" : "#777"; c.font = `${on ? 48 : 34}px ${ORB}`; c.textBaseline = "middle";
+  spaced(c, on ? "OPEN" : "UNAVAILABLE", 10, 80, .25);
   labTex.needsUpdate = true; btnLabelDirty = false;
 }
 
@@ -323,7 +327,7 @@ Object.assign(key.shadow.camera, { left: -11, right: 11, top: 9, bottom: -9, nea
 key.shadow.bias = -.0004; scene.add(key);
 const rim = new THREE.SpotLight(0xffffff, .6, 25, .7, .6); rim.position.set(8, -6, 7); scene.add(rim);
 
-// ---------- camera: fixed, framed so the holograms fill the view ----------
+// ---------- fixed camera, framed so the displays fill the view ----------
 const CENTER = { x: -.05, y: .1 };
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -364,8 +368,7 @@ canvas.addEventListener("pointerdown", e => {
 canvas.addEventListener("pointermove", e => {
   if (e.pointerType === "mouse" && !down) {
     const h = hit(e, [leftHolo, cap, ring]);
-    const ok = h && (h.object !== leftHolo || rowAt(h) >= 0);
-    canvas.style.cursor = ok ? "pointer" : "default";
+    canvas.style.cursor = h && (h.object !== leftHolo || rowAt(h) >= 0) ? "pointer" : "default";
     if (h && h.object === leftHolo) { const i = rowAt(h); if (i >= 0) select(i); }
     return;
   }
@@ -405,21 +408,21 @@ function frame(t) {
     holos.forEach(h => h.tex.needsUpdate = true);
   }
   if (btnLabelDirty) drawLabel();
-  // holograms hover and shimmer slightly
+  // displays sit still; every few seconds one gets a brief color-split glitch
   for (const h of holos) {
-    h.plane.position.y = h.base + Math.sin(t * .0012 + h.ph) * .025;
-    const f = Math.random() < .015 ? .75 : 1;
-    h.mat.opacity = (.93 + .05 * Math.sin(t * .011 + h.ph)) * f;
-    h.beam.material.opacity = .35 + .1 * Math.sin(t * .004 + h.ph);
+    if (!h.next) h.next = t + 1500 + Math.random() * 4000;
+    if (t > h.next) { glitch(h); h.next = t + 2500 + Math.random() * 5000; }
+    if (t > h.until) { h.uniforms.shift.value.set(0, 0); h.uniforms.sh.value = 0; }
   }
   let p = 0;
   if (pressT >= 0) { const k = (performance.now() - pressT) / 300; p = k < 1 ? Math.sin(k * Math.PI) : 0; if (k >= 1 && !apps[cur].href) pressT = -1; }
-  cap.position.z = .56 - p * .12;
+  cap.position.z = .9 - p * .12;
   capMat.emissiveIntensity = apps[cur].href ? .25 + .2 * (.5 + .5 * Math.sin(t * .003)) + p * .6 : .04;
   renderer.render(scene, camera);
 }
 document.fonts.load(`100 40px ${EXO}`).then(() => document.fonts.load(`200 40px ${EXO}`))
-  .then(() => document.fonts.load(`20px ${ORB}`)).catch(() => {}).finally(() => requestAnimationFrame(frame));
+  .then(() => document.fonts.load(`400 40px ${EXO}`)).then(() => document.fonts.load(`20px ${ORB}`))
+  .catch(() => {}).finally(() => requestAnimationFrame(frame));
 </script>
 </body>
 </html>
