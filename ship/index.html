@@ -74,8 +74,8 @@ const scan = document.createElement("canvas"); scan.width = 4; scan.height = 4;
 function displayBase(c, W, H, title, right) {
   c.clearRect(0, 0, W, H);
   const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "rgba(14,16,18,.9)"); bg.addColorStop(1, "rgba(6,7,8,.94)");
-  c.fillStyle = bg; c.fillRect(8, 8, W - 16, H - 16);
+  bg.addColorStop(0, "#0e1012"); bg.addColorStop(1, "#060708");
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
   c.fillStyle = "rgba(255,255,255,.7)"; c.font = `24px ${ORB}`; c.textBaseline = "alphabetic";
   spaced(c, title, 50, 74, .25);
   if (right) spaced(c, right, W - 50, 74, .25, "right");
@@ -219,7 +219,7 @@ const box = (w, h, d, mat, x, y, z) => {
 box(60, 40, .1, black, 0, 0, -.25);       // shows through the seams
 
 // layout (world units). displays float in front of the hull
-const HL = { x: -2.75, y: .55, w: 3.9, h: 4.94, z: 1.35 }, HR = { x: 2.35, y: 1.15, w: 5.4, h: 3.66, z: 1.35 };
+const HL = { x: -2.75, y: .55, w: 3.9, h: 4.94, z: .45 }, HR = { x: 2.35, y: 1.15, w: 5.4, h: 3.66, z: .45 };
 const BTN = { x: HR.x, y: -2.55 };
 
 // hull: three large panels — two upper halves and a lower console band
@@ -245,13 +245,6 @@ for (let k = 0; k < 6; k++) box(1.0, .05, .02, black, -.1, -2.75 - k * .13, .23)
 
 // ---------- displays: projector, beam, and a shader that can split colors when it glitches ----------
 const holos = [];
-const beamTex = (() => {
-  const cv = document.createElement("canvas"); cv.width = 4; cv.height = 256;
-  const c = cv.getContext("2d"), gr = c.createLinearGradient(0, 256, 0, 0);
-  gr.addColorStop(0, "rgba(255,255,255,.55)"); gr.addColorStop(1, "rgba(255,255,255,.04)");
-  c.fillStyle = gr; c.fillRect(0, 0, 4, 256);
-  return new THREE.CanvasTexture(cv);
-})();
 const holoShader = {
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
@@ -264,24 +257,20 @@ const holoShader = {
       gl_FragColor = vec4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
     }`,
 };
+// built-in screen: thick hull-colored bezel standing out of the panel, black lip, recessed display
 function makeHolo(s, cv) {
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
-  const ex = s.x, ey = s.y - s.h / 2 - .55;
-  box(s.w * .7, .32, .4, dark, ex, ey, ey < SEAM_Y ? .24 : .12);
-  const slit = box(s.w * .62, .05, .02, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), ex, ey + .02, ey < SEAM_Y ? .45 : .33);
-  slit.castShadow = false;
-  const g = new THREE.BufferGeometry(), hw0 = s.w * .31, hw1 = s.w / 2, yb = s.y - s.h / 2, z0 = ey < SEAM_Y ? .46 : .34;
-  g.setAttribute("position", new THREE.Float32BufferAttribute([ex - hw0, ey, z0, ex + hw0, ey, z0, ex + hw1, yb, s.z, ex - hw1, yb, s.z], 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  const beam = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, depthWrite: false,
-    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: .4, toneMapped: false }));
-  scene.add(beam);
+  const B = .3, D = .65, z0 = -.2, zc = z0 + D / 2;
+  box(s.w + B * 2, B, D, hullMat(s.w + B * 2, B), s.x, s.y + s.h / 2 + B / 2, zc);
+  box(s.w + B * 2, B, D, hullMat(s.w + B * 2, B), s.x, s.y - s.h / 2 - B / 2, zc);
+  box(B, s.h, D, hullMat(B, s.h), s.x - s.w / 2 - B / 2, s.y, zc);
+  box(B, s.h, D, hullMat(B, s.h), s.x + s.w / 2 + B / 2, s.y, zc);
+  box(s.w + .08, s.h + .08, .3, black, s.x, s.y, .05);
   const uniforms = { map: { value: tex }, shift: { value: new THREE.Vector2() }, sy: { value: 0 }, sh: { value: 0 }, so: { value: 0 } };
-  const mat = new THREE.ShaderMaterial({ ...holoShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const mat = new THREE.ShaderMaterial({ ...holoShader, uniforms });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), mat);
-  plane.position.set(s.x, s.y, s.z); scene.add(plane);
-  const glow = new THREE.PointLight(0xffffff, .25, 5); glow.position.set(s.x, s.y, s.z + .3); scene.add(glow);
+  plane.position.set(s.x, s.y, .21); scene.add(plane);
+  const glow = new THREE.PointLight(0xffffff, .3, 4.5); glow.position.set(s.x, s.y, 1.1); scene.add(glow);
   const h = { tex, uniforms, plane, next: 0, until: 0 };
   holos.push(h);
   return plane;
@@ -300,11 +289,35 @@ const leftHolo = makeHolo(HL, leftCv); makeHolo(HR, rightCv);
 // console with the launch button
 const conW = 3.4, conH = 1.3;
 box(conW, conH, .5, hullMat(conW, conH), BTN.x, BTN.y, .45);
-const ring = new THREE.Mesh(new THREE.CylinderGeometry(.5, .5, .2, 48), dark);
-ring.rotation.x = Math.PI / 2; ring.position.set(BTN.x - .65, BTN.y - .05, .78); ring.castShadow = true; scene.add(ring);
-const capMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .25, roughness: .2, clearcoat: 1 });
-const cap = new THREE.Mesh(new THREE.CylinderGeometry(.4, .42, .2, 48), capMat);
-cap.rotation.x = Math.PI / 2; cap.position.set(BTN.x - .65, BTN.y - .05, .9); cap.castShadow = true; scene.add(cap);
+const ring = new THREE.Mesh(new THREE.CylinderGeometry(.52, .52, .2, 64), dark);
+ring.rotation.x = Math.PI / 2; ring.position.set(BTN.x - .65, BTN.y - .05, .72); ring.castShadow = true; scene.add(ring);
+// thin glowing red ring around the button
+const halo = new THREE.Mesh(new THREE.TorusGeometry(.48, .018, 12, 64), new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false }));
+halo.position.set(BTN.x - .65, BTN.y - .05, .825); scene.add(halo);
+// red cap with a dished (concave) face: lathe profile is low in the middle, high at the rim
+const capMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, emissive: 0xff1a0a, emissiveIntensity: .08,
+  roughness: .35, clearcoat: .35, clearcoatRoughness: .2, envMapIntensity: .35, side: THREE.DoubleSide });
+const dish = [[0, .0], [.1, .012], [.2, .045], [.28, .095], [.34, .15], [.38, .2], [.41, .235], [.43, .23], [.44, .2], [.44, 0]]
+  .map(([x, y]) => new THREE.Vector2(x, y));
+const capGeo = new THREE.LatheGeometry(dish, 64);
+{
+  // bake shading into the dish: inner wall facing the upper-left light is dark, the far wall is lit,
+  // which is how a dip reads at a glance
+  capGeo.computeVertexNormals();
+  const n = capGeo.attributes.normal, base = new THREE.Color(0x9c0f0a), cols = [];
+  const L = new THREE.Vector3(-.55, .6, .58).normalize(), w = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) {
+    w.set(n.getX(i), -n.getZ(i), n.getY(i));          // local -> world after rotation.x = PI/2
+    const k = .3 + 1.05 * Math.max(0, w.dot(L));
+    cols.push(base.r * k, base.g * k, base.b * k);
+  }
+  capGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+}
+const cap = new THREE.Mesh(capGeo, capMat);
+cap.rotation.x = Math.PI / 2; cap.position.set(BTN.x - .65, BTN.y - .05, .83); cap.castShadow = cap.receiveShadow = true; scene.add(cap);
+// small light from above-left so the inside of the dish is shaded and reads as concave
+const btnLight = new THREE.SpotLight(0xffffff, .6, 6, .5, .5);
+btnLight.position.set(BTN.x - 1.6, BTN.y + 1.6, 2.6); btnLight.target = cap; scene.add(btnLight);
 const labCv = document.createElement("canvas"); labCv.width = 512; labCv.height = 160;
 const labTex = new THREE.CanvasTexture(labCv); labTex.encoding = THREE.sRGBEncoding;
 const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, .5), new THREE.MeshBasicMaterial({ map: labTex, transparent: true }));
@@ -328,12 +341,12 @@ key.shadow.bias = -.0004; scene.add(key);
 const rim = new THREE.SpotLight(0xffffff, .6, 25, .7, .6); rim.position.set(8, -6, 7); scene.add(rim);
 
 // ---------- fixed camera, framed so the displays fill the view ----------
-const CENTER = { x: -.05, y: .1 };
+const CENTER = { x: .05, y: .1 };
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  const halfW = 5.15, halfH = 4.35, t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const halfW = 5.55, halfH = 4.4, t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const dist = Math.max(halfH / t, halfW / (t * camera.aspect)) + HL.z;
   camera.position.set(CENTER.x, CENTER.y, dist);
   camera.lookAt(CENTER.x, CENTER.y, 0);
@@ -410,14 +423,15 @@ function frame(t) {
   if (btnLabelDirty) drawLabel();
   // displays sit still; every few seconds one gets a brief color-split glitch
   for (const h of holos) {
-    if (!h.next) h.next = t + 1500 + Math.random() * 4000;
-    if (t > h.next) { glitch(h); h.next = t + 2500 + Math.random() * 5000; }
+    if (!h.next) h.next = t + 1000 + Math.random() * 3000;
+    if (t > h.next) { glitch(h); h.next = t + 2000 + Math.random() * 3500; }
     if (t > h.until) { h.uniforms.shift.value.set(0, 0); h.uniforms.sh.value = 0; }
   }
   let p = 0;
   if (pressT >= 0) { const k = (performance.now() - pressT) / 300; p = k < 1 ? Math.sin(k * Math.PI) : 0; if (k >= 1 && !apps[cur].href) pressT = -1; }
-  cap.position.z = .9 - p * .12;
-  capMat.emissiveIntensity = apps[cur].href ? .25 + .2 * (.5 + .5 * Math.sin(t * .003)) + p * .6 : .04;
+  cap.position.z = .83 - p * .06;
+  capMat.emissiveIntensity = apps[cur].href ? .1 + .12 * (.5 + .5 * Math.sin(t * .003)) + p * .5 : 0;
+  halo.material.color.setHex(apps[cur].href ? 0xff3020 : 0x3a1a18);
   renderer.render(scene, camera);
 }
 document.fonts.load(`100 40px ${EXO}`).then(() => document.fonts.load(`200 40px ${EXO}`))
