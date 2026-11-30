@@ -31,10 +31,18 @@
   #info a { color: #e6e6e6; border: 1px solid #555; border-radius: 10px; padding: 12px 24px; font-size: 1.15rem;
             text-decoration: none; display: inline-block; }
   #info a:hover { border-color: #aaa; color: #fff; }
+  /* about sits under the app list (left column) and moves down as apps are added */
+  #about { margin-top: 28px; padding-top: 28px; border-top: 1px solid #222; }
+  #about h2 { font-size: 1.6rem; font-weight: 300; color: #888; margin: 0 0 16px; }
+  #about p { font-size: 1.15rem; line-height: 1.7; color: #aaa; margin: 0 0 18px; }
   @media (max-width: 640px) {
     main { grid-template-columns: 1fr; gap: 24px; padding: 32px 16px; }
+    /* phone: list, then the info box, then about */
+    nav { display: contents; }
+    nav h1 { order: 1; margin-bottom: -12px; } #list { order: 2; } #info { order: 3; } #about { order: 4; }
     a.app { font-size: 1.7rem; }
     #info { position: static; margin-top: 0; padding: 24px; }
+    #about { margin-top: 8px; }
   }
 </style>
 </head>
@@ -43,6 +51,12 @@
   <nav>
     <h1>my apps:</h1>
     <ul id="list"></ul>
+    <section id="about">
+      <h2>about:</h2>
+      <p>hey, i'm dema. i'm a computer science senior at james madison university. i've been a part of a lot of cool things here, including the computational geometry research i've done with my professor, dr. bradley mccoy. this research includes a paper i co-authored named "spanning trees minimizing geometric indices," and a c++ tool i built for the computational geometry algorithms library (CGAL) to read gltf files.</p>
+      <p>some of the apps that you see on this page are small tools i built to do one thing really well. i do art in the limited free time that i have, and the tools in design apps like photoshop or procreate can have a bit of a learning curve. so instead of working around those complex interfaces, i decided to build my own tools that do only what i need, and that's a part of what you see here.</p>
+      <p>outside of computer science, i play guitar in a hardcore metal band. i record and mix our music all in my small apartment bedroom. i also play bass guitar and mess around with some synths, and i volunteer at a record/instrument store where i repair guitar amps, synths, and guitar pedals. as i mentioned, i also do digital and physical art as a hobby, and i screen-print designs for myself and bands around my hometown. and of course, i'm an avid gamer with a hobby (problem) of collecting all of the physical media of the games that i love.</p>
+    </section>
   </nav>
   <section id="info"></section>
 </main>
