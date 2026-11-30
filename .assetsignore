@@ -14,3 +14,4 @@ node_modules
 wrangler.jsonc
 .assetsignore
 .gitignore
+worker

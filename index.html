@@ -21,7 +21,9 @@
          display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 6vw; align-items: start; }
   h1 { font-size: 1.6rem; font-weight: 300; color: #888; margin: 0 0 20px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  a.app { display: block; color: #777; text-decoration: none; font-size: 2.2rem; padding: 14px 0; }
+  /* the link (and its tap/hover area) is just the name; spacing lives on the list item */
+  li { margin: 14px 0; }
+  a.app { display: inline-block; line-height: 1.15; color: #777; text-decoration: none; font-size: 2.2rem; }
   a.app.sel, a.app:hover { color: #fff; }
   #info { position: sticky; top: 56px; margin-top: 62px; border: 1px solid #333; border-radius: 14px; padding: 32px; }
   #info h2 { margin: 0 0 14px; font-size: 2.2rem; font-weight: 300; color: #fff; }
