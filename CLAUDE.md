@@ -15,7 +15,6 @@ Used mostly on iPad (often with Apple Pencil) and phone, installed as one home-s
 | `index.html` | home: "about me" + "my apps:" list on the left, info box on the right (hover/tap shows it) |
 | `transparent/` | **transparency**: removes an image's background (in-browser AI, @imgly/background-removal) |
 | `threshold/` | **threshold**: pure black/white with global + per-area thresholds, black/white pencils, eraser, split view, undo |
-| `model/` | **model**: transparent PNG -> inflated 3D mesh (Poisson inflation), grey preview, glb/obj/stl export |
 | `jobs/` | private job-search page, password-protected by `worker/index.js` (JOBS_PASSWORD secret) |
 | `manifest.json`, `icon-*.png` | the single installable app ("apps") |
 
@@ -28,7 +27,12 @@ Used mostly on iPad (often with Apple Pencil) and phone, installed as one home-s
 - Tools: dark UI, big touch targets, visible icons, works with Apple Pencil (pen draws, fingers pan/zoom).
 - iPad saving: offer a share button (Photos/Files) alongside download.
 
+## Test site
+Work-in-progress apps live on the private test site, https://test.demanasrawt.com (folder
+`C:\Users\deman\sites\demanasrawt-test`, password-protected). Only finished apps get copied here.
+
 ## History (newest first)
+- 2026-11-30: **model** moved off the live site to the private test site (owner: results look bad).
 - 2026-11-30: added **model** app. Home: "about me" item at top (text from user's resume + interests),
   app links sized to their text, all lowercase, plain descriptions.
 - 2026-11-27: tried PS3-style, hologram and 3D spaceship home pages; user rejected them and went back to the
