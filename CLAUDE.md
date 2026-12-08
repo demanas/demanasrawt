@@ -15,6 +15,7 @@ Used mostly on iPad (often with Apple Pencil) and phone, installed as one home-s
 | `index.html` | home: "about me" + "my apps:" list on the left, info box on the right (hover/tap shows it) |
 | `transparent/` | **transparency**: removes an image's background (in-browser AI, @imgly/background-removal) |
 | `threshold/` | **threshold**: pure black/white with global + per-area thresholds, black/white pencils, eraser, split view, undo |
+| `create/` | **create**: 3d modelling (trace a picture, build with zsphere-style shapes, sculpt; glb/obj/stl export). Built on the test site: change it there, then copy `create/index.html` over (set apple-mobile-web-app-title back to "apps") |
 | `jobs/` | private job-search page, password-protected by `worker/index.js` (JOBS_PASSWORD secret) |
 | `manifest.json`, `icon-*.png` | the single installable app ("apps") |
 
@@ -32,6 +33,8 @@ Work-in-progress apps live on the private test site, https://test.demanasrawt.co
 `C:\Users\deman\sites\demanasrawt-test`, password-protected). Only finished apps get copied here.
 
 ## History (newest first)
+
+- 2026-12-08: **create** moved here from the test site (the test site keeps its copy for new work).
 - 2026-11-30: **model** moved off the live site to the private test site (owner: results look bad).
 - 2026-11-30: added **model** app. Home: "about me" item at top (text from user's resume + interests),
   app links sized to their text, all lowercase, plain descriptions.
