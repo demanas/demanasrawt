@@ -7,7 +7,9 @@ Used mostly on iPad (often with Apple Pencil) and phone, installed as one home-s
 - `npx wrangler deploy` from this folder. Live at https://demanasrawt.com (and www).
 - `wrangler.jsonc` serves this folder as static assets; `worker/index.js` runs first only for `/jobs/*`.
 - Files that must never be public go in `.assetsignore` (CLAUDE.md, wrangler.jsonc, worker/, git files).
-- After deploying, check the live URL; commit to git with a short message.
+- After deploying, check the live URL; commit to git with a short message, then `git push` (public repo
+  github.com/demanas/demanasrawt, branch main only; commits use the owner's GitHub noreply address, set in this
+  repo's git config. The private jobs/ page is gitignored and was removed from history: never commit it.)
 
 ## Layout
 | Path | What |
